@@ -14,6 +14,7 @@ Browser (React PWA)
                           ├── /api/messages      → Anthropic Claude API proxy
                           ├── /api/notion/*      → Notion API proxy (search, pages, status)
                           ├── /api/trello/*      → Trello API proxy (boards, lists, cards, sync)
+                          ├── /api/gcal/*        → Google Calendar API proxy (OAuth, events, calendars)
                           └── /api/keys/status   → Reports which API keys are set via env vars
 ```
 
@@ -72,7 +73,8 @@ CREATE TABLE tasks (
   size TEXT, energy TEXT, energy_level INTEGER,
   tags_json TEXT, attachments_json TEXT,
   checklist_json TEXT, checklists_json TEXT, comments_json TEXT,
-  toast_messages_json TEXT
+  toast_messages_json TEXT,
+  gcal_event_id TEXT, gcal_duration INTEGER
 );
 
 -- Indexes on status, due_date, energy, created_at, routine_id, completed_at
@@ -84,7 +86,7 @@ CREATE TABLE app_data (
 );
 ```
 
-Migrations are in `migrations/001-006.sql` and run automatically on startup.
+Migrations are in `migrations/001-008.sql` and run automatically on startup.
 
 ### Task Data Model — Attachments
 
@@ -181,11 +183,40 @@ Keys set in the UI are stored in localStorage settings and sent as custom reques
 | `POST` | `/api/trello/cards/:id/attachments` | Upload attachment to card |
 | `POST` | `/api/trello/sync` | Pull cards from a Trello list |
 | `POST` | `/api/trello/sync-all-lists` | Pull cards from multiple Trello lists at once |
+| `GET` | `/api/gcal/auth-url` | Generate Google OAuth authorization URL |
+| `GET` | `/api/gcal/callback` | OAuth callback — exchanges code for tokens |
+| `GET` | `/api/gcal/status` | Check Google Calendar connection status |
+| `POST` | `/api/gcal/disconnect` | Clear stored OAuth tokens |
+| `GET` | `/api/gcal/calendars` | List user's Google Calendars |
+| `POST` | `/api/gcal/events` | Create a Google Calendar event |
+| `PATCH` | `/api/gcal/events/:eventId` | Update a Google Calendar event |
+| `DELETE` | `/api/gcal/events/:eventId` | Delete a Google Calendar event |
+| `GET` | `/api/gcal/events` | List events in a time range (for pull sync) |
 | `GET` | `/api/tasks` | Get tasks (with optional filters) |
 | `POST` | `/api/tasks` | Create a task |
 | `PATCH` | `/api/tasks/:id` | Update a task |
 | `DELETE` | `/api/tasks/:id` | Delete a task |
 | `GET` | `/api/analytics` | Get analytics data |
+
+## Dev Seed System
+
+The `SEED_DB=1` environment variable triggers database seeding on server startup (after `initDb()`). This is intended for development only.
+
+**Flow:**
+1. `server.js` detects `SEED_DB=1` after DB initialization
+2. `seed.js` is called with the Anthropic API key (if available)
+3. If API key exists: calls Claude API to generate fresh, randomized test data
+4. If no API key: loads static fallback from `scripts/seed-data.json`
+5. Calls `clearAllData()` + `setAllData()` + `flushNow()` to wipe and reload
+
+**Files:**
+- `seed.js` — startup seeder (imported by server.js)
+- `scripts/seed-data.json` — static fallback with 53 tasks, 7 routines, 12 labels
+- `scripts/generate-seed-data.js` — standalone script to regenerate the static JSON via API
+
+**Usage:** `SEED_DB=1 docker compose -f docker-compose.dev.yml up`
+
+The production `docker-compose.yml` does not expose `SEED_DB`, making accidental seeding impossible.
 
 ## PWA
 

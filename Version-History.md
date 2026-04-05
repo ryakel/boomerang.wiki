@@ -6,12 +6,37 @@ Commit-level changelog for Boomerang, grouped by date. Sizes: `[XS]` trivial, `[
 
 ## 2026-04-05
 
+### Dev Tooling
+- feat(server): add dev seed system for realistic test data [M]
+  - `SEED_DB=1` at container startup wipes DB and loads messy ADHD-realistic test data
+  - Primary: calls Claude API to generate fresh data; fallback: static `scripts/seed-data.json`
+  - 53 tasks (mixed statuses, overdue, heavily snoozed, missing fields), 7 routines, 12 labels
+  - `scripts/generate-seed-data.js` for standalone regeneration with API key
+  - New files: `seed.js`, `scripts/seed-data.json`, `scripts/generate-seed-data.js`
+  - Modified: `server.js`, `docker-compose.dev.yml`, `Dockerfile`
+
 ### UI Consistency
 - `b48bf40` fix(ui): unified label picker dropdown with colored pills across all modals [M]
 - `pending` fix(ui): fix date pickers across entire app — consistent sizing and native styling [S]
 
 ### Labels & Filters
 - `c093a69` feat(ui): drag-to-reorder labels and mobile label dropdown [M]
+
+### Google Calendar Integration
+- feat(gcal): add bidirectional Google Calendar sync with OAuth 2.0 [XL]
+  - OAuth flow with server-side token management and auto-refresh
+  - Push sync: tasks with due dates create calendar events with AI-inferred times
+  - Pull sync: calendar events imported as tasks with AI deduplication
+  - Settings UI with calendar picker, status filter, timed/all-day toggle
+  - Migration 007: add `gcal_event_id` column to tasks table
+  - New files: `src/hooks/useGCalSync.js`, `migrations/007_add_gcal_columns.sql`
+  - Modified: `server.js`, `db.js`, `src/store.js`, `src/api.js`, `src/hooks/useExternalSync.js`, `src/components/Settings.jsx`, `src/App.jsx`
+- feat(gcal): add per-task duration override and event buffer [M]
+  - Per-task `gcal_duration` field in EditTaskModal (shown when due date is set)
+  - Duration priority: task override → AI inference → size-based → global default
+  - 15-min buffer checkbox in Settings adds breathing room around calendar events
+  - Migration 008: add `gcal_duration` column to tasks table
+  - Modified: `db.js`, `src/store.js`, `src/hooks/useExternalSync.js`, `src/components/EditTaskModal.jsx`, `src/components/Settings.jsx`
 
 ### Snooze
 - `fe40289` fix(ui): overhaul snooze options with context-aware labels and custom picker [M]
