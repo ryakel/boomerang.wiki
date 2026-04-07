@@ -4,6 +4,42 @@ Commit-level changelog for Boomerang, grouped by date. Sizes: `[XS]` trivial, `[
 
 ---
 
+## 2026-04-06
+
+### Google Calendar
+- fix(server): add trust proxy for correct protocol behind nginx [XS]
+  - `req.protocol` now returns `https` behind reverse proxy, fixing OAuth redirect_uri mismatch
+  - Modified: `server.js`
+- style(ui): make GCal Disconnect and Remove All Events buttons more visible [XS]
+  - Outlined buttons with clear text instead of blending into background
+  - Remove All Events uses accent color to signal destructive action
+  - Modified: `src/components/Settings.jsx`, `src/components/Settings.css`
+- style(ui): replace native confirm() with in-app confirm dialog [S]
+  - Custom styled dialog matching app design (dark theme, rounded corners)
+  - Used for "Remove All Events" and "Clear all data" confirmations
+  - Modified: `src/components/Settings.jsx`, `src/components/Modal.css`
+- chore(docs): move technical debt and future plans to GitHub Issues [S]
+  - Created issues #2-#10 for bugs, enhancements, and docs work
+  - CLAUDE.md now references issues instead of inline task tracking
+  - Modified: `CLAUDE.md`
+- fix(gcal): push existing tasks to calendar on sync enable + new task create [M]
+  - Initial sync picks up all tasks with due dates (today or future) when push sync is first enabled
+  - New tasks with due dates now create calendar events immediately (was silently skipped)
+  - 1-second stagger between initial sync events to avoid Google rate limits
+  - Past due dates excluded from initial sync to avoid calendar clutter
+  - Modified: `src/hooks/useExternalSync.js`
+- fix(ui): hide Sync Now button unless pull sync is enabled [XS]
+  - Button was confusing when user only wanted push sync
+  - Modified: `src/components/Settings.jsx`
+- feat(gcal): add bulk delete for Boomerang-managed calendar events [M]
+  - New endpoint `POST /api/gcal/events/bulk-delete` — finds and deletes all events with "Managed by Boomerang" marker
+  - "Remove All Events" button in Settings → Google Calendar section
+  - Also clears `gcal_event_id` from all tasks to fully unlink
+  - Confirmation dialog before executing, shows result count
+  - Modified: `server.js`, `src/api.js`, `src/components/Settings.jsx`, `wiki/Architecture.md`
+
+---
+
 ## 2026-04-05
 
 ### Dev Tooling
@@ -14,11 +50,15 @@ Commit-level changelog for Boomerang, grouped by date. Sizes: `[XS]` trivial, `[
   - `scripts/generate-seed-data.js` for standalone regeneration with API key
   - New files: `seed.js`, `scripts/seed-data.json`, `scripts/generate-seed-data.js`
   - Modified: `server.js`, `docker-compose.dev.yml`, `Dockerfile`
+- feat(api): add POST /api/dev/seed endpoint for on-demand re-seeding [XS]
+  - Modified: `server.js`
 - chore(ci): publish :dev container and isolate dev environment [S]
   - Dev CI workflow now publishes `ghcr.io/ryakel/boomerang:dev` on push to `dev` branch
   - `docker-compose.dev.yml` uses port 3002, `boomerang-dev` container/volume names, pulls `:dev` image
+  - Tailscale + Portainer redeploy via `PORTAINER_DEV_WEBHOOK_URL`
   - PR builds still validate without pushing
-  - Modified: `.github/workflows/dev-ci.yml`, `docker-compose.dev.yml`
+  - Renamed `dev-ci.yml` → `build-and-publish-dev.yml` to match prod naming
+  - Modified: `.github/workflows/build-and-publish-dev.yml`, `docker-compose.dev.yml`
 
 ### UI Consistency
 - `b48bf40` fix(ui): unified label picker dropdown with colored pills across all modals [M]
