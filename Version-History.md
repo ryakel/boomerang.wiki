@@ -4,6 +4,113 @@ Commit-level changelog for Boomerang, grouped by date. Sizes: `[XS]` trivial, `[
 
 ---
 
+## 2026-05-02
+
+- feat(notifications): tone-aware AI rewrites + Quokka weekly pattern review + test docs [M]
+  - **Tone-aware AI notification rewrites.** New `notifAi.js` module exports `rewriteNotifBody(task, body)` that calls Claude Haiku 4.5 with the user's `ai_custom_instructions`. The model rewrites the static notification body in the user's preferred tone — e.g. a user who said "phone calls are confrontation-level for me" gets call-related overdue notifications framed more gently.
+  - **Cost-bounded.** `canRewriteThisTick(channel)` allows at most one rewrite per dispatcher tick (60s) per channel. ~$0.001/day at typical volume.
+  - **Always falls back gracefully** to the static body: no Anthropic key, no custom instructions, 2.5s timeout, malformed response, or any error all return the original body. Never throws.
+  - **Skipped for Pushover Emergency** (priority 2) — `shouldRewrite({priority})` returns false for those. Urgency matters more than tone there.
+  - Wired into all three transports' high-priority body construction (Pushover, web push, email).
+  - **Quokka weekly cross-task pattern review.** New `runWeeklyPatternReview()` job in `server.js` runs hourly, fires only between 10am–11am on Sundays (gated by throttle key `weekly_pattern_review` with 6.5-day TTL). Queries active tasks with `snooze_count >= 3` and `last_touched` within 14 days. If 2+ qualifying, creates a new Quokka chat titled "Weekly pattern review" with a seeded user message listing the avoidance patterns and asking whether they're worth keeping / reframing / removing.
+  - **Pushover ping** for the new chat — priority 0, deep-links to `PUBLIC_APP_URL`, body: "N tasks you've been pushing past — let's talk about them in Quokka when you have a minute."
+  - **Skipped silently** if 0 or 1 qualifying tasks (no spam).
+  - **Test sequence documented** at `wiki/Testing-Notification-Stack.md` — 17 end-to-end test cases covering every notification feature shipped in this batch (Pushover, Emergency, deep links, tap tracking, digest, analytics, adaptive throttling, wake-me, inline web-push actions, post-completion next-up, AI rewrites, weekly review, dedup, From overrides, failure isolation, graceful no-op) plus a 5-step health check for post-deploy validation.
+  - Modified: `pushoverNotifications.js`, `pushNotifications.js`, `emailNotifications.js`, `server.js`, `Dockerfile`
+  - New: `notifAi.js`, `wiki/Testing-Notification-Stack.md`
+
+- feat(notifications): web-push subscription dedup + email From overrides [S]
+  - **Why dedup.** User reported duplicate web push notifications. Server-side throttling is per-(channel, type), so the dispatcher itself isn't double-firing. Cause: stale `push_subscriptions` rows from PWA reinstalls / iOS subscription evictions / re-granted permissions. Each ghost row got every notification.
+  - **`upsertPushSubscription`** now deletes any prior rows with matching `(p256dh, auth)` keys before inserting. The keypair uniquely identifies a device-browser-permission combo, so collisions on those keys mean it's the same client re-subscribing.
+  - **One-time cleanup script** at `scripts/dedupe-push-subscriptions.js` for installs that already accumulated dupes. Run with `DB_PATH=/data/boomerang.db node scripts/dedupe-push-subscriptions.js`. Reports duplicate-group count and rows removed; safe to run multiple times.
+  - **Why email From overrides.** Default From falls back to SMTP_USER which often hits spam. Two new settings: `email_from_address` (override the literal address — should be on a domain you control with SPF/DKIM/DMARC) and `email_from_name` (display name, default "Boomerang Digest"). Resolution priority: settings → env (`SMTP_FROM`) → SMTP user.
+  - **Settings UI** — From-name + From-address fields under Email notifications with inline helper text linking to deliverability practices.
+  - **Configuration.md and CLAUDE.md** — new "Email deliverability" sections covering SPF/DKIM/DMARC, recommended providers (Postmark / Resend / Mailgun / SES), `mail-tester.com` validation. CLAUDE.md picks up the full notification feature surface from this batch (engagement analytics, adaptive throttling, inline actions, post-completion suggestion, curated digest, tag-based wake-me bypass, dedup, deliverability).
+  - **Deferred to a future commit:** tone-aware AI rewrites (one notification body per dispatcher tick, ~$0.001/day), Quokka weekly pattern review (cross-task avoidance detection via the existing chat surface), centralized notification dispatcher refactor.
+  - Modified: `db.js`, `emailNotifications.js`, `src/store.js`, `src/components/Settings.jsx`, `wiki/Configuration.md`, `CLAUDE.md`
+  - New: `scripts/dedupe-push-subscriptions.js`
+
+- feat(notifications): inline web-push actions + post-completion next-up suggestion [M]
+  - **Inline web-push actions.** Web push notifications for tasks now render Snooze 1h and Done buttons directly on the notification. Tapping Snooze postpones the task for an hour without opening the app; Done marks it complete. Both also stamp the underlying notification log as tapped so engagement analytics credit the channel.
+  - **Why these aren't anti-North-Star.** The North Star is "pull me back to ACT on tasks I have to act on." Snooze and Done are closing-the-loop on a decision the user has *already made* — forcing a full app round-trip just to dismiss a low-stakes ping breeds avoidance. The bare tap (notification body) still opens the app on the relevant task for the cases where context matters.
+  - **Service worker** (`public/boomerang-sw.js`) — adds `actions: [{action:'snooze1h'}, {action:'done'}]` to the `showNotification` call when the payload has a `taskId` and isn't flagged `no_actions`. New `notificationclick` branches handle each action by POSTing to the new endpoints.
+  - **Server endpoints:** `POST /api/notifications/action/snooze` (sets `snoozed_until = now + N hours`, increments `snooze_count`) and `POST /api/notifications/action/done` (sets `status = done`, `completed_at = now`). Both stamp the notification log and `bumpVersion()` so other clients see the change.
+  - **Post-completion "Next up" toast.** When the user completes a task, the completion toast now includes a tappable "Next up: <title>" suggestion. Selection heuristic: high-priority +100, due today/overdue +50, XS/S size +20, sorted descending. Tapping opens the suggested task. Toast stays on screen 8 seconds (vs the usual 4) when a suggestion is offered.
+  - Modified: `public/boomerang-sw.js`, `server.js`, `src/App.jsx`, `src/components/Toast.jsx`
+
+- feat(notifications): adaptive throttling + per-back-off feedback validation [M]
+  - **Why.** Analytics detects signal degradation (tap-rate dropping); without a closing loop, the dispatcher keeps firing into a void anyway. Adaptive throttling closes that loop: a (channel, type) that's been ignored 10 times in a row backs off progressively (1.5×, 2.25×, … capped at 8×) until something taps, then resets to 1×.
+  - **Migration 021** — `throttle_decisions` table records each back-off event (channel, type, old multiplier, new multiplier, decided_at, optional feedback + override-until).
+  - **`getEffectiveThrottleMultiplier(channel, type)`** in `db.js` — looks at last 10 notifications for that combination. Any conversion → 1.0×. All ignored → step up by 1.5× from the most recent decision, capped at 8×. Inserts a new `throttle_decisions` row when the multiplier changes.
+  - **`adaptiveFreq()`** wrapper in `pushoverNotifications.js` multiplies the configured base frequency by the effective multiplier. Wired into all five throttled categories (high-priority, overdue, stale, nudge, size, pile-up).
+  - **Per-back-off feedback validation.** Behavioral inference (tap = useful, no tap = useless) is coarse — a user might silently read and act in the app without tapping. The Analytics panel now shows recent unreviewed back-off decisions as chips with 👍 / 👎 buttons:
+    - 👍 marks the decision reviewed (no-op).
+    - 👎 reverts the back-off (synthetic decision row putting multiplier back) and sets `user_overridden_until = now + 7d` on that combination — adaptive throttling backs off itself for that combination for 7 days.
+  - **New endpoints:** `GET /api/analytics/throttle-decisions?days=N` lists the rolling history; `POST /api/analytics/throttle-decisions/:id/feedback` posts thumbs feedback.
+  - **UI** — chips appear inside the existing Notification Engagement panel only when there are unreviewed decisions (silent when nothing to review).
+  - Modified: `db.js`, `server.js`, `pushoverNotifications.js`, `src/api.js`, `src/components/Analytics.jsx`
+  - New: `migrations/021_adaptive_throttle.sql`
+
+- feat(notifications): tag-based quiet-hours bypass via "wake-me" label [S]
+  - **Why.** The original Pushover plan had priority 1+2 always bypass quiet hours. User correctly pushed back: "very few things need to wake me at 2am — let me opt in per-task." Default is now silence; only labeled tasks override.
+  - **Default `wake-me` label** added to `DEFAULT_LABELS` in `src/store.js` with red `#FF6240` color. Existing installs see it on first label load.
+  - **`quiet_hours_bypass_label` setting** (default `wake-me`). Free-text in Settings → Quiet hours so users can rename.
+  - **Bypass logic** in `pushoverNotifications.js` `taskHasBypassLabel()`. During quiet hours: priority 0 always silent, priority 1+2 silent **unless** the task carries the bypass label. Generic multi-task overdue summaries are silent during quiet hours regardless (no per-task to check).
+  - **EditTaskModal "Wake me up for this" checkbox** below the Labels section — toggles the bypass label cleanly without making users hunt the label dropdown.
+  - **Settings UI** — bypass-label name field appears under quiet-hours time pickers when quiet hours is enabled.
+  - Modified: `pushoverNotifications.js`, `src/store.js`, `src/components/EditTaskModal.jsx`, `src/components/Settings.jsx`
+
+- feat(analytics): notification engagement panel [S]
+  - **Why.** Phase 2a wired up tap and completion stamping; this surfaces the data in the existing Analytics dashboard so it's actually visible. North-Star alignment: the post-2-week review can now see "Pushover tap-rate is X%, completion-rate is Y%" instead of guessing.
+  - **New collapsible "Notification engagement" section** in `Analytics.jsx`, between the heat map and the Completed Tasks search.
+  - **By channel** breakdown — for each of email, push, pushover: sent count, tap-rate %, completion-rate % (where completion = task done within 24h of notification).
+  - **By notification type** breakdown — same fields per notification kind (high_priority, overdue, stale, nudge, digest, size, pileup, package_*).
+  - **Empty state** — friendly message explaining what'll appear once notifications start firing, instead of an empty grid.
+  - Range follows the same `range` selector as the rest of the Analytics page (default 30 days).
+  - Modified: `src/components/Analytics.jsx`
+
+- feat(notifications): curated daily digest with positive reinforcement [M]
+  - **Why.** A counts-only digest ("5 open · 2 due today · 3 overdue") informs but doesn't pull — it's debt, not invitation. The North Star is "pull me back into the app to act." A digest that opens with yesterday's wins and surfaces tappable tasks is the soft re-engagement primitive.
+  - **`digestBuilder.js`** — shared module used by all three transports. Exports `buildDigest(settings)` returning `{ hasContent, subject, textBody, htmlBody }`. Sections: friendly lead-in → yesterday recap + streak → Today (overdue rolled in, gentle phrasing like "due 2 days ago") → Coming up → Carrying ("carrying for 5 days", not "stale") → Quick wins → Weather. Skips the send if no section has content.
+  - **Tappable HTML** — every task in the digest is wrapped in `<a href="{publicAppUrl}/?task=…">`. Powers the deep-link tap tracking added in 2a.
+  - **`digest_style: 'curated'`** is the new default. Setting it to `'counts'` preserves the legacy counts-only output for users who preferred it.
+  - **Pushover digest** — new `pushover_digest_enabled` setting (off by default), priority-0, includes `url` field for tap-through.
+  - **Test endpoint** — `POST /api/digest/test` (via `sendDigestNow()` in `pushoverNotifications.js`) builds the digest once, dispatches via every enabled channel (email + web push + Pushover), bypasses time-of-day and 23h throttle. Returns `{ fired: [...], skipped: [...] }`. Settings UI gets a "Test daily digest" button.
+  - **Refactor.** `pushNotifications.js` `checkPushDigest()` and `emailNotifications.js` `checkDigest()` are now thin wrappers around the shared builder. ~80 lines of duplicated build logic deleted.
+  - **New helper exports:** `sendDigestEmail(digest)` and `sendDigestPush(digest)` for the manual test path to reuse the existing transporter / VAPID setup.
+  - **Settings UI.** Style dropdown (curated / counts), three channel toggles (Email, Web Push, Pushover), time picker (existing), Test button with "Sent via X, Y" feedback.
+  - Modified: `pushNotifications.js`, `emailNotifications.js`, `pushoverNotifications.js`, `server.js`, `Dockerfile`, `src/api.js`, `src/store.js`, `src/components/Settings.jsx`
+  - New: `digestBuilder.js`
+
+- feat(notifications): deep links + tap tracking + engagement analytics endpoint [M]
+  - **North Star — pull me back into the app to act.** Notifications without an action path are dead-ends. Every notification now deep-links into the relevant task; the system tracks which notifications convert to in-app engagement so we can tune by data, not vibes.
+  - **Migration 020** adds `tapped_at` and `completed_after` columns to `notification_log`. Index on `task_id` for the new lookups.
+  - **`PUBLIC_APP_URL`** env var + `public_app_url` setting field (Settings → Pushover section). Pushover sends include `url` and `url_title: "Open in Boomerang"` whenever it's set.
+  - **Deep link handler.** `App.jsx` already had a `?task=` handler — extended to also fire `markNotificationTap()` so analytics knows the user converted from a notification to an in-app open.
+  - **Side-effect: tap cancels Pushover Emergency.** When a user taps the deep link of a task that has an outstanding priority-2 alarm, the receipt is cancelled server-side. The user has engaged; the alarm has done its job.
+  - **`POST /api/notifications/tap`** stamps the most recent matching `notification_log` row within 10 minutes. Idempotent.
+  - **Completion stamping.** `db.js` `updateTaskPartial` now stamps `completed_after` on recent (last 24 h) notifications when a task transitions to `done`/`completed`. Powers the conversion-rate metric.
+  - **`GET /api/analytics/notifications?days=N`** returns aggregated `byChannel` and `byType` engagement data with `sent`, `tapped`, `completed`, `tap_rate`, `completion_rate`. Foundation for the dashboard panel landing in 2c.
+  - **`logNotifPush` now takes a channel arg.** Lets `pushoverNotifications.js` log with `channel='pushover'` so analytics can distinguish channels. Default 'push' preserves existing call sites.
+  - Modified: `db.js`, `server.js`, `pushoverNotifications.js`, `src/App.jsx`, `src/api.js`, `src/store.js`, `src/components/Settings.jsx`, `.env.example`, `docker-compose.yml`, `docker-compose.dev.yml`
+  - New: `migrations/020_notification_engagement.sql`
+
+- feat(notifications): pushover transport with emergency priority [M]
+  - **Problem.** iOS Safari throttles web push aggressively — notifications get buried, sometimes only deliver when the app is foregrounded, and sometimes drop entirely. The escalation alarms that matter most are unreliable on the device that matters most. Pushover has a dedicated iOS app with full APNs entitlements and supports priority-2 (Emergency) which repeats every 30s for up to 1h and bypasses Do Not Disturb / silent mode.
+  - **New module `pushoverNotifications.js`.** Mirrors `pushNotifications.js` shape — 60s `setInterval` loop, same throttling/quiet-hours/active-task helpers, dispatches to all six notification types (high-pri, overdue, stale, nudge, size, pile-up) plus package events. Native `fetch` only — no new npm deps.
+  - **Priority mapping:** stage 1 high-pri / nudge / stale / size / pile-up → 0 (normal). Stage 2 high-pri / generic overdue → 1 (`pushover` sound, bypasses quiet hours). Stage 3 high-pri / avoidance + Stage 3 → 2 (`persistent` Emergency, bypasses quiet hours and DND).
+  - **Receipt cancellation.** Priority-2 sends save the receipt id to a new `tasks.pushover_receipt` column. When the user resolves the task (status change to done/cancelled/projects/backlog, future-snooze, due-date-forward, reframe added) or deletes it, `db.js` `updateTaskPartial`/`deleteTask` fires `cancelEmergencyReceipt` — alarm stops as soon as the user acts. Single insertion catches both HTTP routes and Quokka adviser tools.
+  - **Test endpoints.** `POST /api/pushover/test` (priority-0 hello), `POST /api/pushover/test-emergency` (real priority-2 alarm with 90s auto-cancel so it doesn't ring for an hour), `GET /api/pushover/status`. Settings UI exposes both test buttons with a confirm dialog on the Emergency one.
+  - **Migration 019.** `ALTER TABLE tasks ADD COLUMN pushover_receipt TEXT` plus `db.js` schema constants/UPSERT/row mapping updated.
+  - **Settings UI.** New Pushover section with masked User Key + App Token inputs, helper text explaining the priority levels and quiet-hours bypass, eight per-type toggles (high-pri, overdue, stale, nudge, size, pile-up, package delivered, package exception), Test Pushover and Test Emergency buttons. Defaults: enabled toggles for high-pri, overdue, pile-up, package delivered, package exception (the avoidance-prone tiers); off by default for stale/nudge/size to keep noise down on day one.
+  - **Env fallback.** Optional `PUSHOVER_DEFAULT_APP_TOKEN` for self-hosted installs that want a single shared app token; per-user keys still required. `Settings.jsx` indicates when the App Token is coming from env.
+  - **Package events.** `sendPackagePushover` invoked alongside email + web push on delivered/exception/out-for-delivery/signature events. Exception and signature events go priority 1; delivered/out-for-delivery go priority 0.
+  - **Classification: enhancement, not blocking.** Web push and email continue to work as-is. Users without Pushover credentials experience zero behavior change; the dispatcher is its own loop and failures are isolated.
+  - New: `pushoverNotifications.js`, `migrations/019_add_pushover_receipt.sql`
+  - Modified: `server.js`, `db.js`, `Dockerfile`, `docker-compose.yml`, `docker-compose.dev.yml`, `.env.example`, `src/api.js`, `src/store.js`, `src/components/Settings.jsx`, `CLAUDE.md`, `README.md`, `wiki/Configuration.md`, `wiki/Docker.md`, `wiki/Architecture.md`, `wiki/Features.md`, `wiki/Getting-Started.md`
+
+---
+
 ## 2026-04-23
 
 - feat(quokka): multi-chat with 30d TTL + star-to-keep + 7d unstar grace [L]
