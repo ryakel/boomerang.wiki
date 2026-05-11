@@ -4,7 +4,580 @@ Commit-level changelog for Boomerang, grouped by date. Sizes: `[XS]` trivial, `[
 
 ---
 
+## 2026-05-11
+
+- release: v0.11.0 — terminal theme + v2 milestone to main [L]
+  - **What's in this release.** First merge of `dev` → `main` since the v2 cutover. Bundles every PR from 2026-05-10 + 2026-05-11. Highlights:
+    - **Terminal theme family** (PR A–H) — Light, Dark, Terminal Dark (GitHub Dark), Terminal Light (GitHub Light) palettes; ASCII flourishes, monospace stack, `> verb` modal headers, `// section` labels, bracket toggles, density signals on TaskCard.
+    - **No-button-chrome philosophy** in terminal — every settings control, every notification card, every modal CTA, every "add" pill flattened to sigil+text or bracket-radio idiom. Update-available modal included.
+    - **Home stats line** (`📅 Sun, May 10 ▾ · 🔥 N days · ✓ N/goal today`) where the calendar date is the WeekStrip show/hide toggle.
+    - **WeekStrip** lost its internal range-toggle + `today N/goal` summary (folded into home stats line). GoalProgressBar removed entirely — today's count lives in WeekStrip's today cell.
+    - **EditTaskModal "add" pills** (`+ add checklist`, `+ attach files`, `+ notion`, `+ add comment`) — dashed borders dropped, flat `+ verb noun` idiom matching the `// manage` section.
+    - **Markdown import** moved from overflow menu to Settings → Data.
+    - Click-to-complete `[ ]` checkboxes on task cards (terminal); urgency as title text color; 700ms `[✓]` confirmation pulse.
+    - Sequential typing demo on Quokka empty state; `[ object Object ]` bug fixed.
+    - Theme persistence rewrite — local theme survives server hydration.
+    - DateField component — `[ due date ]` opens native picker, renders `[ YYYY-MM-DD ]` filled.
+    - Smoke tests for terminal-title + terminal-button coverage in pre-push hook.
+  - **Audit.** `npm audit` reports 0 vulnerabilities.
+  - **Decision criterion clock starts now.** Per CLAUDE.md → "Terminal Theme Stress Test", 30 days of daily terminal use → consider Light/Dark deprecation. All four palettes stay live + equal in the picker until that date.
+  - Bumped: `package.json` 0.10.0 → 0.11.0, `package-lock.json` to match
+  - Modified: `wiki/V2-State.md` (status flip), `wiki/Features.md` (`>` prefix, home stats line, WeekStrip behavior), `CLAUDE.md` (terminal section header)
+
+- style(ui): terminal — flatten update-available modal [XS]
+  - **Why.** User: "The reload module still has a button." The version-mismatch modal (`v2-update-overlay` / `v2-update-modal`) still rendered with rounded-modal chrome + a filled accent reload pill in terminal mode.
+  - **Modal.** Drop the border-radius + drop-shadow chrome. Add a hairline border + soft accent glow ring. Match the terminal flat-card idiom used elsewhere.
+  - **Title.** "Update available" → `// update available` in monospace meta.
+  - **Sub copy.** "Refreshing automatically…" → `// refreshing automatically…` matching the comment idiom.
+  - **Version.** Rendered in monospace accent with glow.
+  - **Reload button.** `Reload now` → `[ reload now ]` — flat bracketed accent text, no fill, no pill radius. Matches every other terminal CTA (`[ Save changes ]`, `[ Done ]`, etc).
+  - Modified: `src/v2/AppV2.css`, `wiki/Version-History.md`
+
+- feat(ui): terminal — WeekStrip toggle moves to home-stats calendar date [S]
+  - **Why.** User: "The weekstrip makes no sense anyway when the dates are hidden. Remove the today N and hide the '// Month dd-dd' with the dates below that are already hidden with the toggle. Make the calendar icon and the date next to it as the hide/show button." Right call — the WeekStrip had its own internal range-toggle while the home stats line above already showed today's count, so toggling the days alone left an orphan header. And the `today 3/3` in the header duplicated `✓ 3/3 today` in the stats line one row up.
+  - **Behavior.** Default in terminal mode: the home stats line shows `📅 Sun, May 10 ▾ · 🔥 1 day · ✓ 3/3 today`. The WeekStrip is entirely hidden. Tapping `📅 Sun, May 10 ▾` reveals the strip (header + day cells together); chevron flips to `▴` and the date+chevron tint accent. Tap again to hide.
+  - **WeekStrip simplified.** Dropped the internal `userExpanded` state, the range-label-as-button, the `today N/goal` summary, and the `alwaysOpen` prop. The component is now a "dumb display" — when mounted, it renders fully. Visibility is owned by AppV2.
+  - **Light/dark unchanged.** `show_week_strip` setting still gates the strip in light/dark mode (always-visible when opted in). The new click-to-toggle behavior is terminal-only. Setting label clarified: "Show 7-day strip (light/dark)".
+  - **`week_strip_always_open` preserved** — terminal users who want the strip permanently visible can flip it in Settings → General → Home screen. When on, the date-toggle button disables (no chevron) and the strip renders permanently.
+  - Modified: `src/v2/components/WeekStrip.jsx`, `src/v2/components/WeekStrip.css`, `src/v2/AppV2.jsx`, `src/v2/components/SettingsModal.jsx`, `src/v2/terminal/init.css`, `wiki/Version-History.md`
+
+- style(ui): terminal — flatten EditTaskModal "add" pills [XS]
+  - **Why.** Screenshot showed `+ Add checklist`, `📎 attach files`, `🔍 notion`, `+ add comment` still rendering as dashed-border boxes in terminal mode. The dashed chrome was a holdover from an earlier pass that meant to drop borders but didn't go far enough — they read as boxes, not commands.
+  - **Treatment.** All four classes (`.v2-edit-add-pill`, `.v2-edit-checklist-new`, `.v2-edit-connection-pill`) collapse to flat `+ verb noun` text. Border, radius, padding chrome all dropped. Inline SVG icons hidden — the `+ ` sigil via `::before` replaces them. Hover swaps text + sigil to accent + glow, same idiom as the `// manage` section rows. Disabled state fades to 0.4 opacity.
+  - **Notion search.** Stays as `+ notion` — uniform `+` sigil reads as "add this thing to the task" across all four. The button's actual behavior (search/link/create) is intact; just visually it joins the family.
+  - **Light/dark unchanged.** Base CSS dashed-border treatment kept — this is terminal-only.
+  - Modified: `src/v2/terminal/init.css`, `wiki/Version-History.md`
+
+- feat(ui): WeekStrip days collapse by default, click range to toggle [S]
+  - **Why.** User: "I want to be able to click on the calendar on the main page and have it hide/show the days under the weekly summary. It should be hidden by default and can [be] enabled permanently in settings." The strip was always-open, taking 60+px of vertical space on every load even when the user just wants the task list.
+  - **Behavior.** WeekStrip default state is collapsed — only the header row renders, showing `< May 4-10 · today 3/5 ▾ >`. Clicking the range label toggles the day grid below. Nav arrows still shift the visible week; they don't fold/unfold.
+  - **`week_strip_always_open` setting.** New Settings → General → Home screen toggle ("Keep day cells expanded"). When on, days stay rendered permanently and the range label loses its toggle affordance (chevron hidden, no hover bg). When off (default), the toggle works.
+  - **Collapsed-header summary.** When collapsed, the header gains `· today N/goal` right after the range so users still see today's progress without expanding. Hidden when there's no today cell in the visible week (i.e., user navigated to a past/future week).
+  - **Visual.** Light/dark: range becomes a hover-tinted pill, chevron rotates 180° when expanded. Terminal: range stays flat, chevron swaps to `▾` (collapsed) / `▴` (expanded) ASCII via `::after` on the toggle, accent color when expanded. Today summary renders accent color in both themes.
+  - **A11y.** Toggle button has `aria-expanded` + `aria-controls` pointing at the day list. Days list gets `id="v2-week-strip-days"`. Reading the collapsed header conveys today's progress aloud.
+  - Modified: `src/v2/components/WeekStrip.jsx`, `src/v2/components/WeekStrip.css`, `src/v2/AppV2.jsx`, `src/v2/components/SettingsModal.jsx`, `src/store.js`, `wiki/Version-History.md`
+
+- refactor(ui): drop GoalProgressBar, fold count into WeekStrip's today cell [S]
+  - **Why.** User: "Let's move the completion bar up to the top. I thought we were using the shaded boxes for that." Right — WeekStrip's intensity fill on each day cell already encodes `count vs goal` (0/some/met/2×met). GoalProgressBar duplicated the signal underneath, so the home screen had two indicators for the same number. Recommended dropping the bar and folding the exact `N/goal` count into today's cell; user approved.
+  - **WeekStrip.** Today's cell gets a new `.v2-week-strip-count` line between the date number and the intensity bar, rendered only when `isToday`. Light/dark: 11px medium meta-color, accent on today. Terminal: 11px monospace accent. The intensity fill still does the at-a-glance week scan; the count gives the exact number for today without breaking the 7-cell grid rhythm.
+  - **GoalProgressBar gone.** `src/v2/components/GoalProgressBar.{jsx,css}` deleted. Render removed from `AppV2.jsx`, import line dropped. `show_goal_progress` setting removed from `src/store.js` defaults + Settings → General → Home screen toggle. No migration needed — settings are a JSON blob, stale keys are silently ignored.
+  - **Trade-off accepted.** Linear-percent visual is gone. Reading exact progress now means reading the fraction inside today's box. Fine — boxes are already the right shape, and one indicator beats two.
+  - Modified: `src/v2/components/WeekStrip.jsx`, `src/v2/components/WeekStrip.css`, `src/v2/AppV2.jsx`, `src/v2/components/SettingsModal.jsx`, `src/store.js`, `wiki/Version-History.md`
+  - Deleted: `src/v2/components/GoalProgressBar.jsx`, `src/v2/components/GoalProgressBar.css`
+
+- refactor(ui): move markdown import from overflow menu to Settings → Data [XS]
+  - **Why.** User: "Let's move import markdown to the data tab. I'm not positive it's going to live long. But I have it built for now. It's a rarely used function." Crowding the top-level overflow menu with a feature that may be deprecated isn't worth the slot.
+  - **Settings → Data.** New "Markdown import" block sits between Activity and Danger zone. Bracketed `[ import from markdown ]` button (terminal idiom inherited from `.v2-settings-btn` class) opens the existing `MarkdownImportModal` after closing Settings.
+  - **Wiring.** `SettingsModal` gains an `onShowMarkdownImport` prop, mirroring the existing `onShowActivityLog` pattern. `AppV2` passes `() => setShowMarkdownImport(true)`.
+  - **Overflow menu.** "Import from markdown" row removed from the `…` menu. `Upload` lucide icon dropped from `AppV2.jsx` import list (no longer used there).
+  - **No behavior change** beyond placement — the modal itself is untouched.
+  - Modified: `src/v2/components/SettingsModal.jsx`, `src/v2/AppV2.jsx`, `wiki/Version-History.md`, `wiki/Architecture.md`
+
+---
+
 ## 2026-05-10
+
+- fix(ui): terminal — markdown import button row alignment [XS]
+  - **Why.** User: "Alignment on the buttons here is fucked." `[ preview tasks ]` and `[ upload .md ]` sat in a row but `[ preview tasks ]` was centered awkwardly in its half.
+  - **Root cause.** Base CSS on `.v2-md-import-primary` sets `flex: 1` so the button expands to fill remaining space. With chrome stripped in terminal mode, the bracketed text floats centered in an invisible-but-expanded button slot. Visual mismatch with `[ upload .md ]` (which uses `.v2-settings-btn`, natural width).
+  - **Fix.** Override `flex: 0 0 auto` + `margin-right: 18px` in terminal mode so the preview button takes natural width and the two buttons sit side-by-side from the row's start, with a comfortable gap between.
+  - Modified: `src/v2/terminal/init.css`, `wiki/Version-History.md`
+
+- style(ui): terminal — DoneList reopen + load-more buttons [XS]
+  - **Why.** User: "Done list reopen are buttons. Import markdown preview is a button." The markdown preview button was already fixed in #123 — the user is seeing a cached PWA build. Done-list reopen + load-more genuinely weren't touched.
+  - **`.v2-done-reopen`** (per-row "Reopen" button on each completed task): hairline-bordered pill → bracketed accent text `[ reopen ]`. Hover deepens the glow.
+  - **`.v2-done-load-more`** (bottom "Load more" pagination): same treatment, meta-text inactive, accent on hover.
+  - Modified: `src/v2/terminal/init.css`, `wiki/Version-History.md`
+
+- style(ui): terminal — notif cards + logs view + analytics brackets + markdown CTA [XS]
+  - **Why.** Four screenshots in quick succession (per the new batching rule):
+    1. Notif cards rendered each frequency type as a bordered card with surface-bg fill — "these don't fit with the aesthetic"
+    2. Logs filter chips had pill chrome + the log-stream wrapper had card border + radius — "Logs of all things should look like terminal"
+    3. Stats range buttons wrapped mid-button — closing `]` orphaned on next line, "alignment on the braces looks like shit in stats"
+    4. Markdown import "Preview tasks" CTA still rendered as filled-blue pill — "Import markdown preview is a button"
+  - **Notification cards** (`.v2-notif-card`): bordered surface-bg card → flat row with hairline-bottom separator. Channel toggle wrapper (`.v2-notif-card-channel`) drops its tinted bg + radius. Disabled state fades opacity. `.v2-notif-cards` gap zeroed since hairlines now separate.
+  - **Logs filter chips** (`.v2-settings-filter`): pill chrome → bracket-radio idiom matching `.v2-form-seg` and `.v2-settings-segment-btn`. Inactive `[ ] all`, active `[•] all` with accent + glow.
+  - **Logs stream** (`.v2-settings-logs-stream`): bordered card with rounded corners + faint bg → bare div. Log rows drop their 4px radius, gain a dashed bottom hairline so consecutive entries read as a log feed. Empty state gets `// ` prefix.
+  - **Stats range/metric buttons** (`.v2-analytics-range-btn`, `.v2-analytics-metric-btn`): `white-space: nowrap` + `flex-shrink: 0` so `[ 7d ]` etc. stay on one line. Parent `.v2-analytics-range` / `.v2-analytics-metric` get `flex-wrap: wrap` + `gap: 4px 8px` so the row wraps at button boundaries instead of inside buttons.
+  - **Markdown import primary CTA** (`.v2-md-import-primary`): the audit miss — used by "Preview tasks" and "Import N tasks" buttons. Filled-blue pill → bracketed accent text matching `.v2-form-submit` convention.
+  - Modified: `src/v2/terminal/init.css`, `wiki/Version-History.md`
+
+- fix(ui): ship-prep batch — Quokka send button + autofocus + docs [XS]
+  - **Why.** User feedback: "Quokka seems fixed. The paper airplane should probably be adjusted to p10k or true word only send button. There is also a bug in PWA where it drops me immediately into the text box and the keyboard covers up half the stuff." Plus the heads-up that `DateField` + `TypingSuggestions` weren't yet in `wiki/Architecture.md`.
+  - **Send button** (`.v2-adviser-send`) — was rendering an airplane SVG flanked by `[` `]` brackets in terminal mode (the JSX child is `<Send>` lucide; my bracket-wrap `::before`/`::after` rules wrapped the SVG). Hidden the SVG in terminal mode via `display: none` and replaced with `[ send ]` text via `::before` content. Matches the bracketed-CTA convention used by `.v2-form-submit`, `.v2-confirm-btn-primary`, etc.
+  - **Autofocus bug** — `useEffect(() => { if (open && !showHistory) inputRef.current?.focus() }, ...)` was firing the keyboard immediately on modal open, covering half the empty-state typing demo + suggestion buttons on iOS PWA. Removed. Focus moves into the input naturally when the user taps it or picks a suggestion (the existing `inputRef.current?.focus()` inside the `onSelect` callback still works).
+  - **wiki/Architecture.md** — `DateField` and `TypingSuggestions` added to the v2 component family list with notes on what they do + their terminal-mode treatment. Also bumped the convention-smoke-test mention to reference both `check:terminal-titles` AND `check:terminal-buttons`.
+  - Modified: `src/v2/components/AdviserModal.jsx`, `src/v2/terminal/init.css`, `wiki/Architecture.md`, `wiki/Version-History.md`
+
+- fix(sync): terminal theme persistence — REAL fix (AppV2's hydrate also clobbered local) [XS]
+  - **Bug.** PR #109 added a theme-preservation guard inside `useServerSync.js`, but the persistence bug came back. User: "The terminal setting isn't sticking still."
+  - **Why #109 was incomplete.** `AppV2.jsx`'s `hydrateFromServer` callback ALSO wrote `saveSettings(data.settings)` directly — and it ran BEFORE the protected save in useServerSync. So the order on every hydrate was: (1) onHydrate clobbers local theme with server's stale value; (2) useServerSync reads localStorage to get "the local theme" — which is now the stale server value just written; (3) "preserves" it — i.e. writes it back as a no-op. Net effect: local pick gets overwritten.
+  - **Fix.** Drop the `saveSettings(data.settings)` call from `hydrateFromServer`. useServerSync owns the localStorage write for settings (with the theme-preservation guard from #109). The hydrate callback now only mirrors downstream React state — `setSortBy(data.settings.sort_by)` — and lets useServerSync handle persistence.
+  - Modified: `src/v2/AppV2.jsx`, `wiki/Version-History.md`
+
+- fix(ui): quokka — typing demo types each phrase once, sequentially, no loop [XS]
+  - **Bug.** Typing-prompt was effectively looping the same phrase. User: "You should b typing each line sequentially once. Not the same one over and over."
+  - **Rewrite.** Each phrase types once, in order. As it finishes, it moves into a `completed[]` array (rendered as a static line) and the next phrase starts typing below it. After the last phrase, `phase` flips to `'done'` — no more animation, all phrases visible as a stack. The cursor sits on the active line during typing; completed lines fade to meta-text so the eye lands on the typing one.
+  - **State model** simplified: `{ completed: string[], currentIdx, currentText, phase: 'typing' | 'holding' | 'done' }`. No erase phase, no loop.
+  - **`prefers-reduced-motion`** sets `completed = phrases` immediately, no animation.
+  - **Terminal mode** adds a `> ` prefix per line via `.v2-typing-prompt-line::before`; completed-line prefix fades to meta.
+  - **NOTE:** PR #118 was a false-positive merge — pushed against a stale local branch ref so the diff was empty against base. This is the real ship.
+  - Modified: `src/v2/components/TypingPrompt.jsx`, `src/v2/components/TypingPrompt.css`, `src/v2/components/AdviserModal.css`, `src/v2/terminal/init.css`, `wiki/Version-History.md`
+
+- fix(ui): quokka — horizontal overflow + missed toolbar buttons [XS]
+  - **Bug.** Quokka modal scrolling expanded the page horizontally — text in the empty state body, the typing-prompt line, and the suggestion buttons all extended past the visible viewport. Plus the "+ New chat" and "Chats" toolbar buttons still rendered as filled-blue / outlined-blue pills in terminal mode (audit miss — they use `.v2-adviser-tool-btn` not `.v2-adviser-btn`).
+  - **Root cause #1 — `white-space: pre` on `.v2-typing-prompt`.** The longest suggestion phrase rendered as a non-wrapping single line, forced its parent wide, and cascaded the overflow up through the empty state into the modal body. **Fix:** changed to `white-space: pre-wrap; word-break: break-word; overflow-wrap: break-word`. Preserves the visible spaces in the typed phrase but wraps when needed.
+  - **Root cause #2 — audit miss on toolbar buttons.** `.v2-adviser-tool-btn` only had a font-size override in terminal mode. The base CSS still rendered borders/fills. Added explicit chrome strip: bare lowercase text, `-primary` variant gets accent color + glow.
+  - **Suggestion buttons** also flattened in terminal mode: dashed bottom hairline, `> ` prefix on each row, full-width with `word-break: break-word` so long prompts wrap.
+  - **Empty state** got safety constraints: `max-width: 100%`, `padding: 24px 4px 16px` (less horizontal), and `overflow: hidden; text-overflow: ellipsis` on the demo line as a fallback.
+  - Modified: `src/v2/components/TypingPrompt.css`, `src/v2/terminal/init.css`, `wiki/Version-History.md`
+
+- feat(ui): quokka — typing-prompt demo above example suggestions [XS]
+  - **Why.** User: "Can you do typing text? I'd love to see that added to the examples in quokka." Adds a CLI-demo feel to Quokka's empty state — Quokka literally types out what you could ask, cycling through `PROMPT_SUGGESTIONS`.
+  - **New `TypingPrompt` component.** Character-by-character typing with a blinking cursor (`_`). Cycles through provided phrases: type → hold (~1.6s) → erase → next phrase. Configurable `typeMs` / `eraseMs` / `holdMs` / `pauseBetweenMs` props. `prefers-reduced-motion` short-circuits to a static render of the longest phrase, no animation.
+  - **Wiring.** Rendered inside AdviserModal's empty state, between the intro body text and the static suggestion buttons below. Standard themes give it a faint background tint + rounded corners (callout look). Terminal mode swaps to a left-hairline + `> ` prompt prefix in accent green-blue with glow, so it reads as a live CLI demo.
+  - **Static buttons still ship.** The typing line is a demo; the four clickable suggestion buttons under it still give users a one-tap shortcut to populate the input.
+  - Modified: `src/v2/components/AdviserModal.jsx`, `src/v2/components/AdviserModal.css`, `wiki/Version-History.md`
+  - Added: `src/v2/components/TypingPrompt.jsx`, `src/v2/components/TypingPrompt.css`
+
+- style(ui): terminal — audit-pass cleanup (settings tabs, Kanban sigils, WeatherBadge, hover glow) [S]
+  - **Why.** User: "go through and look for any inconsistencies in the terminal layouts. Check everything so as to minimize what I need to tell you to go fix." Five issues found and fixed; two genuine design forks asked and confirmed as "keep both" (action vocab: sigil+text on cards vs bracketed on modal CTAs; picker idiom: underline toolbar pills vs bracket settings segments).
+  - **Settings tabs** (`.v2-settings-tab` — General/AI/Labels/Integrations/etc.) had no terminal override beyond font-size; still rendered as bordered pills. Now flat text-tabs with bottom-border accent underline-on-active, matching the toolbar pill idiom (both are "navigate between sub-views" tabs).
+  - **Kanban column sigils** were uniform `✦` while mobile sections used per-section sigils. Threaded a `sigil` prop through `KanbanColumn` JSX + new `data-sigil` attribute on `.v2-kanban-col-title`. Terminal CSS reads it via `attr()` so desktop matches mobile:
+    - `→ doing`, `+ up next`, `… waiting`, `z snoozed`, `≈ backlog`, `§ projects`
+  - **WeatherBadge** (`🌧 64°` on task meta) had no terminal treatment — picked up default font + color. Added explicit `var(--v2-font-body)` monospace + meta-text color so it blends into the rest of the card meta line.
+  - **Hover glow normalization** — most accent-colored interactive elements used hardcoded rgba glows of varying intensity (6px 0.45, 8px 0.55, 12px 0.65, 14px 0.7). Standardized on `var(--v2-glow)` everywhere the color is accent. Errand-green (`✓ done` action, `[✓]` tap-active), overdue-red (`[ delete ]`), and high-pri-amber (`↷ skip`) keep their non-accent hardcoded glows intentionally — they signal a color identity distinct from "primary interactive."
+  - **Two design forks confirmed as "keep both" (no action):**
+    - Action vocab: card actions stay sigil+text (`☾ snooze`, `✎ edit`, `✓ done`); modal CTAs stay bracketed (`[ Save ]`, `[ apply ]`, `[ send ]`). Reads as "row-level vs commit-level."
+    - Picker idiom: toolbar filter pills stay underline-tab style; settings family/mode segments stay bracket-radio style. Reads as "navigate between views vs pick one value."
+  - Modified: `src/v2/components/KanbanBoard.jsx`, `src/v2/terminal/init.css`, `wiki/Version-History.md`
+
+- style(ui): terminal — `$` prompt prefix → `>` everywhere [XS]
+  - **Why.** User: "Replace the terminal $ with >". `$` reads as shell-prompt; `>` reads as more universal CLI-prompt (matches our `→` section sigils + the chevron-y feel of the rest of the language).
+  - **Bulk replace across all terminal-mode prompt strings:**
+    - `terminalTitle` props on 15 modal call sites: `$ task --new` → `> task --new`, `$ snooze` → `> snooze`, `$ settings` → `> settings`, `$ stats` → `> stats`, etc.
+    - `data-terminal-cmd` attributes on the More menu + EditTaskModal manage cluster: `$ archive` → `> archive`, `$ delete --confirm` → `> delete --confirm`, etc.
+    - Header popover: `open $ stats` → `open > stats`
+    - Wordmark CSS: `content: "$ "` → `content: "> "` (so the `$ boomerang_` brand wordmark becomes `> boomerang_`)
+    - CLAUDE.md convention doc updated to reference `> verb` as the canonical form
+  - **No JSX shape change**, just literal text. Light + dark themes don't see any of these — they remain the modal's regular `title` prop value.
+  - Modified: `src/v2/AppV2.jsx`, `src/v2/components/AddTaskModal.jsx`, `src/v2/components/EditTaskModal.jsx`, `src/v2/components/SnoozeModal.jsx`, `src/v2/components/ReframeModal.jsx`, `src/v2/components/WhatNowModal.jsx`, `src/v2/components/SettingsModal.jsx`, `src/v2/components/PackagesModal.jsx`, `src/v2/components/AnalyticsModal.jsx`, `src/v2/components/ProjectsView.jsx`, `src/v2/components/DoneList.jsx`, `src/v2/components/ActivityLog.jsx`, `src/v2/components/AdviserModal.jsx`, `src/v2/components/MarkdownImportModal.jsx`, `src/v2/components/Header.jsx`, `src/v2/terminal/wordmark.css`, `CLAUDE.md`, `wiki/Version-History.md`
+
+- style(ui): terminal — settings segments → bare brackets + double completion-fade duration [XS]
+  - **Why.** Settings → General Theme picker (Standard/Terminal + Light/Dark rows) still rendered as bordered button boxes despite the bare-bracket idiom used everywhere else. And user feedback on the completion fade: "Could stand to have the card and check stay a little longer. What if you double that."
+  - **Settings segments.** `.v2-settings-segment-btn` overrides in flatten.css rewritten to match the `.v2-form-seg` style:
+    - Inactive: `[ ] standard` (faint bracket + meta text)
+    - Active: `[•] standard` (accent bracket + accent text + glow)
+    - No background, no border, lowercase, monospace
+    - 16px gap between options (horizontal flex-wrap)
+    Reads identical to status/energy/size/etc. pickers now.
+  - **Completion fade 350ms → 700ms.** TaskCard's `completeTimer` setTimeout bumped to 700ms; CSS keyframe `v2-card-completing-out` matched. The `[✓]` checkmark now holds at full opacity for the first 60% of the window (~420ms) before the slide+fade kicks in. Total time on screen for user confirmation: roughly twice as long. Reduced-motion path unchanged.
+  - Modified: `src/v2/components/TaskCard.jsx`, `src/v2/terminal/flatten.css`, `src/v2/terminal/init.css`, `wiki/Version-History.md`
+
+- fix(ui): terminal — checkbox `[✓]` persists with row fade-out on complete [XS]
+  - **Bug.** When the user tapped `[ ]` to complete a task, the `[✓]` only rendered during `:active` (finger held down). The moment they lifted their finger, React processed `onComplete`, the parent filtered the task out of the active list, the card unmounted — and the user never saw a confirmation. The check felt non-existent.
+  - **Fix.** Add a local `completing` state to TaskCard. On checkbox tap: `setCompleting(true)` immediately, then `setTimeout(onComplete, 350)`. While completing:
+    - The card root gets `v2-card-completing` class → CSS animates a 350ms opacity-out + slight rightward slide
+    - The checkbox `::before` flips to `[✓]` (errand-green + glow) via a class-based rule that wins over the default `[ ]`
+    - `pointer-events: none` while fading so accidental double-taps can't re-fire
+    - 350ms timer hits → `onComplete(task.id)` fires → task removed from active list → card unmounts cleanly
+  - **Cleanup.** `useEffect` clears the timer if the card unmounts for some other reason (parent removes the task, navigation, etc.) so the callback can't fire on a stale instance.
+  - **Light/dark unchanged.** Their Done button + swipe-to-Done paths still remove the row immediately. The fade is terminal-only — it's specifically the answer to "the checkbox tap feels invisible because the checkmark doesn't stay long enough."
+  - **Reduced motion.** `prefers-reduced-motion` reduces the animation to a flat `opacity: 0.5` while fading.
+  - Modified: `src/v2/components/TaskCard.jsx`, `src/v2/terminal/init.css`, `wiki/Version-History.md`
+
+- style(ui): terminal — urgency moves from checkbox glyph to title color [XS]
+  - **Why.** User: "Why are you dropping the urgency? Shit is that what those were? I thought they were done check boxes." The leading `[!]` (overdue) and `[*]` (high-pri) glyphs on the checkbox were misreading as alternate checkbox states rather than urgency markers — especially now that the checkbox is a real tappable button. Suggested fix: title color for urgency.
+  - **What changed.** The `.v2-card-overdue .v2-card-checkbox::before` and `.v2-card-high-pri .v2-card-checkbox::before` overrides removed. Checkbox now reads `[ ]` always (or `[✓]` on tap-active). Urgency signal moves to the title text:
+    - Overdue → `.v2-card-title { color: var(--v2-alert-overdue) }` (red)
+    - High-pri → `.v2-card-title { color: var(--v2-alert-high-pri) }` (amber)
+    - Both (overdue + high-pri) → red wins (overdue is the more urgent of the two)
+  - **Clean separation now:** `[ ]` is state (tap to complete); title color is urgency. No more "is this a different kind of checkbox?" confusion.
+  - Modified: `src/v2/terminal/init.css`, `wiki/Version-History.md`
+
+- feat(ui): terminal — clickable `[ ]` checkbox + drop duplicate done affordances [S]
+  - **Why.** User: "I should be able to click on the empty check box squares on the tasks page and have them be marked as done. I know that is duplicative of the done slider and done button. Wondering if it actually mitigates the need for those. Thoughts? Edit and done on click AND slide already feel a little duplicative." Locked-in answer after a 2-question round: tap `[ ]` toggles done; drop `✓ done` from expanded actions; drop swipe-left gestures entirely. Terminal mode only.
+  - **JSX.** Added a `<span role="button" className="v2-card-checkbox">` before the title text in TaskCard. Click handler stops propagation (so taps don't also expand the card) and calls `onComplete(task.id)`. Keyboard accessible via Enter/Space. Used `<span role="button">` rather than `<button>` because TaskCard's outer `.v2-card-main` is already a `<button>` and HTML doesn't allow nested buttons. Light/dark mode hides the element via `display: none`.
+  - **CSS.** The existing `[ ]` / `[!]` / `[*]` glyphs that previously rendered on `.v2-card-title::before` moved to `.v2-card-checkbox::before` (so the user is tapping a real DOM element, not a pseudo-element). Hover lifts the bracket to accent + glow. Active state flips to `[✓]` errand-green so the tap lands visibly before the task disappears from the list. `.v2-card-action-primary` (the `✓ done` button in expand) is `display: none` in terminal — duplicate of the checkbox. `.v2-card-swipe-actions` panel hidden too.
+  - **Gesture.** `handleTouchStart` and `handleTouchMove` short-circuit when `useTerminalMode()` is true so the swipe gesture itself never engages. Light/dark themes keep swipe.
+  - **Expand actions in terminal now show:** `☾ snooze` + `✎ edit` (+ `↷ skip` for chain tasks). Done is no longer here — the checkbox at the top is the canonical way.
+  - **Tap target.** Checkbox has `min-width: 32px` and `min-height: 32px` with negative `margin-left: -4px` to extend the hit zone slightly past the visual `[ ]` width without changing layout.
+  - Modified: `src/v2/components/TaskCard.jsx`, `src/v2/terminal/cards.css`, `src/v2/terminal/flatten.css`, `src/v2/terminal/init.css`, `wiki/Version-History.md`
+
+- fix(sync): preserve local theme on server hydration [XS]
+  - **Bug.** Terminal mode preference didn't persist on refresh. User picks Terminal in Settings → Theme; refresh; back to the previous theme.
+  - **Root cause.** `useServerSync.js` hydration path called `saveSettings(data.settings)` unconditionally on every SSE-triggered server fetch. If a refresh landed within the ~300ms debounce window between a local theme pick and the server flush — OR if the server was briefly unreachable when the flush fired — the hydration would overwrite the just-saved local theme with stale server data. The preference appeared to revert.
+  - **Fix.** Theme is now device-local: hydrate preserves whatever local theme value was set before the hydrate ran. The reasoning: different devices have different ergonomics (laptop vs phone vs tablet) and the user might genuinely want terminal on one device and light on another. First-install case (no local theme yet) still adopts the server's theme — only an explicitly-set local theme blocks server overwrite.
+  - Other settings (notification preferences, integration tokens, etc.) still sync through the bulk path. Theme is the only key the hydrate now ignores from the server.
+  - Modified: `src/hooks/useServerSync.js`, `wiki/Version-History.md`
+
+- fix(ui): edit modal — done status didn't show active state [XS]
+  - **Bug.** In EditTaskModal's status row, the `✓ Done` button never showed as "selected" even when the task's current status was `done`. The user reported it as "done checkmark doesn't show up when checked; selected vs not may be inverted."
+  - **Root cause.** `STATUS_OPTIONS` only contains `['not_started', 'doing', 'waiting']`, and the JSX threads the active class via `currentStatus === s ? ' v2-form-seg-active' : ''` only on the map. The `✓ Done` button is rendered outside the map as a separate "mark complete" affordance and hardcodes `className="v2-form-seg v2-edit-status-done"` with no active-state branch. Result: when `status === 'done'`, none of the four options showed the `[•]` radio dot — nothing read as currently selected.
+  - **Fix.** Add `${currentStatus === 'done' ? ' v2-form-seg-active' : ''}` to the done button's className. Terminal CSS gains an override so the `v2-edit-status-done.v2-form-seg-active` state stays in the errand-green family (`[•]` dot + stronger green glow) rather than flipping to the generic accent-blue from `.v2-form-seg-active`.
+  - Modified: `src/v2/components/EditTaskModal.jsx`, `src/v2/terminal/init.css`, `wiki/Version-History.md`
+
+- chore(ui): terminal — root-cause + sweep 32 missed button classes + add coverage guard [S]
+  - **Why.** User asked why energy/auto/research/priority got missed in earlier "comprehensive button strip" passes and to proactively scan for others. Root cause analysis below; sweep covers everything found; new smoke test prevents it happening again.
+  - **Root cause.** When earlier passes "generalized" the button strip, they only targeted **shared** classes (`.v2-form-seg`, `.v2-card-action`, `.v2-form-input`). v2 has several **custom-class** button shapes that exist as their own class because they needed unique sizing/icon rules: `.v2-form-energy-pill` (flex sharing), `.v2-form-ai-pill` (sparkle icon variant), `.v2-form-pri-toggle` (cycling state), `.v2-analytics-range-btn`, `.v2-adviser-history-btn`, `.v2-package-action`, etc. The generic rules never matched them. Plus I never opened AnalyticsModal, full ReframeModal, the Labels CRUD modal, or notification settings rows during this session — so their entire button surfaces never got swept.
+  - **Sweep — 32 classes added in this PR:**
+    - **Adviser**: `.v2-adviser-btn`, `.v2-adviser-history-btn`, `.v2-adviser-chat-icon-btn`, `.v2-adviser-chat-row`
+    - **Analytics**: `.v2-analytics-range-btn` (+ active), `.v2-analytics-metric-btn` (+ active), `.v2-analytics-bd-row`, `.v2-analytics-dow-row`
+    - **EditTaskModal subviews**: `.v2-edit-add-pill`, `.v2-edit-connection-pill`, `.v2-edit-checklist-toggle`, `.v2-edit-routine-toggle`, `.v2-edit-routine-row`, `.v2-edit-comment-input-row`
+    - **Settings**: `.v2-integrations-toggle-row`, `.v2-notif-test-row`, `.v2-settings-log-row`, `.v2-labels-row`, `.v2-labels-icon-btn`, `.v2-notif-history-toggle`, `.v2-notif-history-chev`
+    - **List rows**: `.v2-done-row`, `.v2-shortcut-row`, `.v2-snooze-custom-row`, `.v2-activity-row`
+    - **Modal-specific**: `.v2-reconcile-suggestion-row`, `.v2-reframe-result-row`, `.v2-package-action`, `.v2-routine-new-btn`, `.v2-routine-action`, `.v2-activity-action`, `.v2-header-popover-row`
+  - **New guard: `scripts/check-terminal-buttons.js`.** Greps every CSS file in `src/v2/components/` for class definitions matching `.v2-*-{btn|pill|toggle|seg|chip|tab|option|action|row|cta|trigger}` and asserts each one is referenced from at least one rule inside `src/v2/terminal/*.css` OR from a terminal-gated rule inside the component's own CSS (so per-component overrides like `DateField.css`'s terminal block count). Layout-only containers can be exempt-listed at the top of the script — currently 24 exemptions for things like `.v2-form-row`, `.v2-settings-row`, etc. that are pure flex containers with no chrome of their own. Run via `npm run check:terminal-buttons`. Wired into `.githooks/pre-push` between the existing terminal-titles check and the smoke test. Catches drift on every push.
+  - **Baseline.** 58 button-shaped classes covered, 0 missed.
+  - **Bundle.** CSS 248.6KB gzip 35.5KB (+~4.5KB sweep). JS unchanged.
+  - Modified: `src/v2/terminal/init.css`, `package.json`, `.githooks/pre-push`, `wiki/Version-History.md`
+  - Added: `scripts/check-terminal-buttons.js`
+
+- feat(ui): terminal — DateField + form polish (energy/auto/research/priority as labels) [S]
+  - **Why.** User feedback: "Center up the calendar row at the top. Energy type should look like labels. Same with auto, research and priority. I think date should just be the word [due date] and have it open a calendar picker. Once picked, Date format should be YYYY-MM-DD. Give me an option to clear the due date."
+  - **`DateField` (new component).** Replaces the bare `<input type="date">` in AddTaskModal + EditTaskModal. Renders as a `[ due date ]` placeholder when empty, `[ YYYY-MM-DD ]` when filled, with an inline `× clear` button (only visible when filled). Tap the trigger → calls `.showPicker()` on a hidden off-screen `<input type="date">`; falls back to focus+click for older browsers. Modern support is iOS 16.4+ / Chrome 99+ / Firefox 101+, which covers what Boomerang targets. Same UX in light/dark (looks like a regular input rect with the placeholder/value text inside) and terminal (collapses to bare bracketed text).
+  - **Energy type, Auto, Research, Priority → bracketed labels.** Earlier passes only stripped some of these. This pass generalizes:
+    - `.v2-form-energy-pill` → `[ desk ]` / `[ people ]` / `[ errand ]` / etc. — active state keeps the inline energy-type color (so the segment legend on the form matches the chip color on the card row)
+    - `.v2-form-ai-pill` (Auto, Polish, Research toggle) → `[ auto ]` / `[ polish ]` / `[ research ]` accent text + glow
+    - `.v2-edit-research-go` (the inline "Go" inside the research input row) → `[ go ]` accent
+    - `.v2-form-pri-toggle` → `[ normal ]` / `[ ↑ high ]` / `[ ↓ low ]` bracket text; hover lifts to accent + glow
+  - **Center home-stats line.** `.v2-terminal-home-stats` was left-aligned by the default `flex` flow. Added `justify-content: center` + `text-align: center` so the date · streak · today line sits centered above the calendar.
+  - **Bundle.** CSS 244.0KB gzip 35.0KB (+~3KB for energy/ai-pill/priority/date-field overrides). JS 810.5KB gzip 224.4KB (+~1KB for the new DateField component).
+  - Modified: `src/v2/components/AddTaskModal.jsx`, `src/v2/components/EditTaskModal.jsx`, `src/v2/terminal/init.css`, `wiki/Version-History.md`
+  - Added: `src/v2/components/DateField.jsx`, `src/v2/components/DateField.css`
+
+- fix(adviser): render assistant markdown as React nodes, not HTML [XS]
+  - **Bug.** Quokka assistant messages were rendering as the literal string `[object Object]` whenever the message content was non-empty. Reproduced consistently on multi-step plan responses (the screenshot the user reported was a "Combine the two UPS drop off tasks" plan where the assistant text bubble between the tool calls and the planned changes showed `[object Object]`).
+  - **Root cause.** `AdviserModal.jsx` used `dangerouslySetInnerHTML={{ __html: renderMarkdown(message.content) }}`, but `renderMarkdown()` (in `src/utils/renderMarkdown.js`) returns **React nodes**, not an HTML string. Assigning a React element to `innerHTML` calls the element's `toString()` which produces `[object Object]`.
+  - **Fix.** Render `renderMarkdown(...)` as JSX children of the bubble div. Also defensive-coerce `message.content` to a string if a legacy/persisted chat happened to store it as anything else (the JS-on-server-and-client paths both currently produce strings, but the coercion is cheap insurance for stored-chat migrations or future server changes).
+  - Modified: `src/v2/components/AdviserModal.jsx`, `wiki/Version-History.md`
+
+- style(ui): terminal — comprehensive button strip across all modals [S]
+  - **Why.** "We should get rid of all of the buttons when in terminal but also be aware that most of how we interact with this is mobile, so real estate is limited." Previous passes hit task-card actions + segmented controls + manage cluster + more menu, but several modal surfaces still shipped with filled / bordered button chrome.
+  - **What got stripped this pass:**
+    - **SnoozeModal** option rows (`.v2-snooze-row`): card chrome → flat hairline-separated rows; label rendered as `[ later today ]` accent-bracketed text. Custom-time toggle button → text-only.
+    - **WhatNowModal** option list + capacity buttons + skip link: same flat-row treatment with `[ 5 min ]` bracketed labels.
+    - **ConfirmDialog** buttons: cancel becomes plain meta text, danger becomes `[ delete ]` red text + glow on hover, primary becomes `[ apply ]` accent.
+    - **Settings buttons** (`.v2-settings-btn` family): Connect / Test / Save / Disconnect / etc. → `[ verb ]` accent text. Danger variants get red bracket text. Strong-danger gets bold red.
+    - **AddTaskModal**: priority toggle becomes a bottom-bordered transparent text pill that lights up on hover; label pills become `[ +tag ]` faint-bracketed text rows.
+    - **AdviserModal** send button: `[ send ]` accent text + glow.
+    - **PackagesModal** toolbar buttons: `[ refresh all ]`, `[ + add tracking ]` accent text.
+    - **EditTaskModal** research button + inline edit-research input row: `[ research ]` accent text.
+  - **Mobile real-estate awareness.** Where buttons were stacked vertically (snooze options, whatnow options), keep that layout because each option needs a full tap target — but with `min-height: 44px` for touch and zero card chrome, the row is denser. Where buttons were inline (settings, package toolbar, manage cluster), keep them inline; flat text wraps cleanly without extra padding.
+  - **Tap-target preserved.** All flat-text buttons keep a `min-height: 32–44px` so the actual click target stays comfortable on phones — the visual flatness doesn't shrink the hit zone.
+  - **Convention:** primary actions get accent + glow + brackets `[ verb ]`; secondary actions get meta-text without brackets; destructive actions get the appropriate red/amber + brackets.
+  - **Bundle.** CSS 240.3KB gzip 34.5KB (+~7.8KB). JS unchanged.
+  - Modified: `src/v2/terminal/init.css`, `wiki/Version-History.md`
+
+- style(ui): terminal — checkbox idiom inline, not stacked [XS]
+  - **Why.** Last PR replaced the status segmented control's filled buttons with `[•] doing` checkbox notation but stacked the options vertically. User: "Buttons don't make sense in terminal but we need to not just stack everything vertically when we eliminate them." The fix: keep horizontal layout, just swap chrome for inline `[ ]` / `[•]` per option.
+  - **Generalized to ALL segmented controls.** Previous rule only targeted `.v2-edit-status-row .v2-form-seg`; new rule targets every `.v2-form-seg` instance. So status, priority (Normal/High/Low), size (XS/S/M/L/XL/Auto), energy type (desk/people/errand/creative/physical), energy drain (low/medium/high) all get the same inline checkbox treatment in terminal mode.
+  - **Layout: `flex-wrap: wrap` keeps horizontal flow.** Options sit on one line at desktop widths, wrap to additional lines on narrow phones. `gap: 4px 14px` (row × column) gives breathing room without ballooning vertically.
+  - **Per-option text:**
+    - Inactive: `[ ] xs` in faint bracket + meta text
+    - Active: `[•] xs` in accent + cyan glow
+    - Hover: text color lifts from meta to text on inactive options
+  - The `✓ Done` row in EditTaskModal status keeps errand-green so it still reads as the completion action.
+  - Modified: `src/v2/terminal/init.css`, `wiki/Version-History.md`
+
+- style(ui): terminal — toolbar buffer + checkbox-style status idiom [XS]
+  - **Why.** Two specific feedback items: (1) the filter pill scroll-strip at the top of the home was sitting flush against the viewport edge — needed left/right padding to breathe; (2) the EditTaskModal status row (`not started / doing / waiting / done`) still rendered as filled segmented buttons even in terminal mode, which "made zero sense" against the rest of the bare-text aesthetic.
+  - **Toolbar padding.** `padding: 8px 0` from the earlier flatten was too aggressive — restored to `padding: 8px 16px`. The first tab no longer sits flush; the scroll-strip has room to breathe.
+  - **Status row → `[ ]` / `[•]` checkbox column.** In terminal mode, the segmented buttons strip all chrome, become a vertical column of bracketed text rows:
+    - `[•] doing` (active — accent radio dot + glow)
+    - `[ ] not started` (inactive — empty bracket, faint)
+    - `[ ] waiting`
+    - `[ ] done` (kept as its own row from the JSX; green errand-color since it's the completion state)
+  - Mutually exclusive single-pick uses `[•]` (radio dot) rather than `[x]` (checkbox). Hover lifts inactive rows from meta to text color.
+  - Modified: `src/v2/terminal/init.css`, `wiki/Version-History.md`
+
+- feat(ui): terminal — init treatment for modals + theme picker reorg + global Analytics→stats [M]
+  - **Why.** "Now put that same treatment on the edit menus, routines, and packages. Also globally replace analytics with stats in the terminal themes." Plus a follow-up: theme picker should be `Standard / Terminal` family with a `Light / Dark` mode underneath, not a flat 4-option strip.
+  - **More menu rows** (`AppV2.jsx` + `init.css`). Each row label gets a `data-terminal-cmd` attribute (`$ settings`, `$ projects`, `$ routines`, `$ done`, `$ stats`, `$ log`, `$ import --markdown`). Terminal CSS hides the visible label text (`font-size: 0`) and renders the `$ verb` form via `attr(data-terminal-cmd)` on `::before`. Same pattern as PR F's manage-cluster labels. Hover lights the row's command text in accent + glow. Card chrome on the row dropped — flat with hairline separator below.
+  - **Header popover "Open Analytics"** (`Header.jsx` + `init.css`). Span gets `data-terminal-cmd="open $ stats"`; same CSS treatment swaps the visible text in terminal mode.
+  - **AnalyticsModal empty state** (`AnalyticsModal.jsx`). Wired the existing `terminalCommand` prop on EmptyState to show `// loading stats — pulling completion data` and `// no completions yet — finish a task to start seeing patterns`.
+  - **Routines list rows** flatten in terminal mode. Card chrome dropped; rows become bare flat rows with hairline below. Routine title gets a `↻ ` accent prefix. Cadence/meta in monospace, no chip bg. Notes prefixed with `// `. Action buttons (pause/edit/delete/spawn) become bare lowercase text-buttons with hover glow.
+  - **Packages rows** flatten. Card chrome dropped; same row pattern. Label gets a `📦 ` prefix. Status text loses its colored pill bg, becomes bracketed colored text (`[ in transit ]`, `[ delivered ]`) inheriting the existing per-status colors. Add-form panel flattens to dashed-border rect.
+  - **EditTaskModal form labels** (`v2-form-label`) get the `// ` comment prefix in terminal mode + lowercase. Section headers like "Notes", "Checklist", "Attachments", "Connections" read as `// notes`, `// checklist`, etc.
+  - **Theme picker reorg** (`SettingsModal.jsx`). Replaced the flat 4-option `[Light] [Dark] [Term Dark] [Term Light]` segmented control with two stacked rows:
+    - **Family**: `[Standard] [Terminal]`
+    - **Mode**: `[Light] [Dark]`
+    Combined value still maps to the four `theme` settings: `light`, `dark`, `terminal-light`, `terminal-dark`. Helper closure derives `family` + `mode` from `settings.theme` and the click handler reconstructs the full value before saving + applying. Reads more naturally — pick a family, pick a canvas.
+  - **Bundle.** CSS 231.3KB gzip 33.9KB (+~4KB modal overrides + theme picker rework). JS 809.5KB gzip 224.0KB (+~1KB JSX touches).
+  - Modified: `src/v2/AppV2.jsx`, `src/v2/components/Header.jsx`, `src/v2/components/AnalyticsModal.jsx`, `src/v2/components/SettingsModal.jsx`, `src/v2/terminal/init.css`, `wiki/Version-History.md`
+
+- feat(ui): terminal — home stats line (date · streak · today) + auto-enable WeekStrip + restore brand mark [S]
+  - **Why.** User's focus shifted to the main section: bring init's calendar + date-progress + fire-streak signals up there. PR-H opt-in surfaces (WeekStrip + GoalProgressBar) get auto-enabled in terminal mode so users don't have to toggle them. New segmented status line at the top renders date + streak + today's progress as three powerlevel10k cells.
+  - **`📅 Sun, May 10  ·  🔥 14 days  ·  ✓ 3/5 today`.** New `.v2-terminal-home-stats` div rendered above the WeekStrip (only in terminal mode). Each cell has a meaningful color: date in muted text, streak in high-pri amber (the fire color, with soft amber glow), today in errand-green (success, with soft green glow). Separators in faint text. Streak comes from existing `computeStreak(tasks, settings)`; today comes from `dailyStats.tasksToday` / `daily_task_goal`. Pluralization handled (`1 day`, `N days`).
+  - **WeekStrip + GoalProgressBar auto-enable in terminal mode.** Previously gated behind `settings.show_week_strip` / `settings.show_goal_progress` (default off). Now `(setting || isTerminal)` flips the gate — terminal mode always renders both. Light/dark users still opt-in via Settings → General → Home screen.
+  - **`useTerminalMode` hook imported in AppV2.** Already existed for `terminalTitle` / `terminalCommand`; now drives the auto-enable + the new stats line.
+  - **Brand `v` logo restored.** Earlier same day it was hidden ("modern brand on CLI aesthetic" misfit), but user's call: keep as a deliberate idiosyncrasy. One drop of brand color next to the prompt is fine.
+  - **Bundle.** CSS 226.7KB gzip 33.5KB (+~0.4KB stats-line CSS). JS 808.2KB gzip 223.8KB (+~0.6KB stats-line JSX + useTerminalMode hook).
+  - Modified: `src/v2/AppV2.jsx`, `src/v2/terminal/init.css`, `wiki/Version-History.md`
+
+- style(ui): terminal theme — hide brand logo + add section dividers [XS]
+  - **Why.** Side-by-side check vs init showed two remaining misfits: the orange `v` brand SVG sitting next to the `$ boomerang` prompt (modern brand mark on a CLI aesthetic — wrong vibe) and section spacing relying on whitespace alone, which wasn't doing enough visual work to separate groups (init uses a thin rule above each section).
+  - **Brand logo hidden.** `.v2-header-brand > svg { display: none }` in terminal mode. The `$ boomerang_` text prompt is identity enough; the visual payload of the SVG conflicts with the bare-text feel everywhere else.
+  - **Section hairlines.** Any `.v2-section-label` preceded by a `.v2-card` or `.v2-card-swipe-wrap` gets `border-top: 1px solid hairline` + extra top padding. The first section in a list (which has no preceding card) doesn't get the rule, so the page top stays clean.
+  - Modified: `src/v2/terminal/init.css`, `wiki/Version-History.md`
+
+- style(ui): terminal theme — per-section sigils + sigil+text action buttons [S]
+  - **Why.** Locked-in design decisions from a four-question round: per-section sigils to differentiate sections at a glance (vs the uniform `✦`), and sigil+text action buttons to read as powerlevel10k segments (vs flat bracketed text). Energy chip stays top-right; status indicators stay leading-bracket — those were already right.
+  - **`SectionLabel.jsx` accepts a `sigil` prop.** Defaults to `✦` (light/dark see uniform sparkle, no behavior change). The bullet span renders `✦` as inline text AND carries `data-sigil={sigil}` as an attribute. Light/dark CSS shows the inline text. Terminal CSS reads `attr(data-sigil)` via `::before`. Cost: one prop, JSX stays minimal.
+  - **Per-section sigils on the home screen:**
+    - `→ doing` (active, in-progress)
+    - `~ stale` (squiggle, languishing)
+    - `+ up next` (queued)
+    - `… waiting` (pending external)
+    - `z snoozed` (sleep)
+    - Kanban columns keep uniform `✦` for now (different code path; a follow-up could differentiate those too)
+  - **Card action buttons → sigil + text, no brackets.** Lucide icons hidden via CSS. Each action gets a meaningful glyph prefix:
+    - `☾ snooze` (moon, rest)
+    - `✎ edit` (pencil)
+    - `↷ skip` (rotation arrow, advance chain)
+    - `✓ done` (check; primary; replaces the `[ ]` bracket wrap from PR C)
+  - The Done bracket wrap from PR C dropped — `::before` content goes from `[ ` to `✓ `, `::after` content empties out. Reads as `✓ done` in accent green/blue with the existing glow on hover.
+  - **Bundle.** CSS 226.0KB gzip 33.4KB (unchanged — content swaps, not additions). JS +0.06KB (the SectionLabel sigil prop + AppV2 renderSection signature change).
+  - Modified: `src/v2/components/SectionLabel.jsx`, `src/v2/AppV2.jsx`, `src/v2/terminal/init.css`, `wiki/Version-History.md`
+
+- style(ui): terminal theme — revert palette to GitHub Dark/Light + powerlevel10k energy segments [S]
+  - **Why.** User: "Stick with GitHub light and dark color palettes. So you don't need to completely strip everything. Incorporate our add ons like energy and whatever into the init design. Think like powerlevel10k or similar." — and a follow-up: "We can have a terminal look without losing all of the features."
+  - **Palette reverted.** terminal-dark back to canonical GitHub Dark blue (`#58A6FF` accent, `#0D1117` canvas, `#C9D1D9` text, cyan glow). terminal-light back to GitHub Light blue (`#0969DA`). The structural language (powerlevel10k segments, bracketed text, bare rows, lowercased section labels with `✦` prefix) carries the init feel; the palette stays canonical.
+  - **Energy chip restored as powerlevel10k segment.** Init.habits hides per-row energy info, but for Boomerang energy is real signal. Render it as a colored segment instead of a pill: emoji prefix per type + `⚡`-character bolts per level, in the energy-type color, on transparent. Lucide icon + Zap SVGs hidden via CSS. Emoji + bolt-text rendered via attribute selectors (`[title^="Desk"]`, `[title*="level 2"]`, etc.) since `task.energy`/`task.energyLevel` don't surface to the DOM. Per-type color applied to the whole segment so the prefix + bolts read as one cell:
+    - 💻 desk → `var(--v2-energy-desk)`
+    - 👥 people → `var(--v2-energy-people)`
+    - 🏃 errand → `var(--v2-energy-errand)`
+    - 🎨 creative → `var(--v2-energy-creative)`
+    - 💪 physical → `var(--v2-energy-physical)`
+    - ⚡ confrontation → `var(--v2-energy-confrontation)`
+  - **Convention reaffirmed.** Don't strip features to chase the aesthetic. When something doesn't fit init's exact look, find the powerlevel10k-style monospace re-render (sigil + colored text segment) instead of `display: none`. Same pattern can apply to any other surface where the init reflex says "remove" but the feature is actually useful.
+  - Modified: `src/v2/terminal/palette-dark.css`, `src/v2/terminal/palette-light.css`, `src/v2/terminal/init.css`, `wiki/Version-History.md`
+
+- style(ui): terminal theme — full init aesthetic pass [M]
+  - **Why.** User: "Done fucking around. Go full init aesthetic. Fuck the duplication and deviation comments from earlier." Stress test is over — the call is to commit. PR pushes the rest of the way to look like init.habits.
+  - **Palette swap.** GitHub Dark blue accent → terminal green (`#7EE787`). Canvas darkened with a subtle green tint (`#0D1117` → `#0B1110`); text shifts cool gray → light green-gray (`#C9D1D9` → `#C2D1C5`). Hairlines pick up the green. Glow shadow shifts cyan → green. terminal-light gets matching green accent (`#0969DA` → `#1F8E3A`). Radii zeroed across the board (`pill: 6px → 0`, `card: 4px → 0`, `modal: 6px → 0`).
+  - **Card action buttons → text buttons.** Lucide icons hidden via CSS. CSS attribute selectors render bracketed text buttons:
+    - `aria-label="Snooze"` → `[snooze]`
+    - `aria-label="Edit"` → `[edit]`
+    - `aria-label*="Skip"` → `[skip]` (amber)
+    - `aria-label="Mark done"` → `[ done ]` (existing PR C bracket prefix retained, lowercased + green)
+  - Hover shifts color to bright accent + glow text-shadow.
+  - **Energy chip hidden.** Init habits don't carry per-row energy badges; the title speaks for itself. `display: none` via `!important`.
+  - **Section labels: lowercase + smaller + sparkle prefix.** `> DOING [6]` → `✦ doing [6]`. The chevron `>` from PR B's section bullet replaced with `✦` (init's section sparkle). Text lowercased, font dropped to 13px, count badge dimmed to faint.
+  - **Wordmark tightened.** `$ boomerang_` text drops 2px more (15 → 13). Letters use accent green with glow. `$` prefix stays meta-color.
+  - **Header icons** lose any background/border, become bare 16px lucide icons in meta-text color, hover to accent + glow.
+  - **Filter pills further tightened.** Smaller font (12px), lowercase, gap dropped between tabs.
+  - **Kanban (desktop) gets the same treatment.** Column headers lowercase + sparkle prefix + accent. Count badges bracketed. "Add task" inline button becomes `[+] add task` text. Inline add input becomes a bottom-bordered transparent field.
+  - **Notes preview indented** to match init's `// description` indent under each habit (24px left padding, 11px font).
+  - **Floating capture position** tightened (right: 16px → 12px) so the bare `+` glyph hugs the corner.
+  - **Architecture.** New `src/v2/terminal/init.css` (~220 lines). Imported last in `terminal/index.css` so its rules override anything from earlier files. All under `[data-theme^="terminal"]`. `!important` used liberally where component CSS / inline styles would otherwise win — JSX stays untouched per the stress-test convention but the convention's "be conservative" guideline is loosened: user's call is explicit.
+  - **Bundle.** CSS 223.9KB gzip 33.1KB (+~5KB). JS unchanged.
+  - Modified: `src/v2/terminal/palette-dark.css`, `src/v2/terminal/palette-light.css`, `src/v2/terminal/index.css`, `wiki/Version-History.md`
+  - Added: `src/v2/terminal/init.css`
+
+- style(ui): terminal theme — deeper flatten (no row borders, bare buttons, text-tab filters) [S]
+  - **Why.** First flatten pass (PR earlier today) kept hairline row separators on cards, kept thin borders on action buttons, kept the FAB as a small bordered square. Side-by-side with init.habits, all of that still reads as "modern app chrome" — init has zero borders on individual rows, zero borders on action buttons (just bracketed `[add]` text), zero borders on filter chips (just text-tabs with underline-on-active).
+  - **TaskCard rows.** Top hairline `border-top` removed. Hover background tint removed. Expanded-state background tint removed. Cards become bare text on the page bg, separated by line-height alone. Status `[!]`/`[*]` glyph leading characters from the previous PR continue to do the work for overdue/high-pri.
+  - **Card action buttons.** All borders dropped via `!important` (the existing `.v2-card-action` rules used inline borders that needed an override push). Snooze/Edit/Skip become bare icons with a hover color shift only. Done becomes `[ Done ]` text with cyan text-shadow glow on hover (no box, no border, no fill). The skip-advance keeps amber but loses its border too.
+  - **Filter pills → text-tabs.** `.v2-toolbar-pill` background + border + border-radius wiped via `!important` (TaskListToolbar.jsx applies inline `style={{ background: label.color, borderColor: label.color, color: '#fff' }}` to active label-color filters; only `!important` defeats inline styles). Replaced with bottom-border indicator: inactive tabs are `--v2-text-meta`, active tab gets accent color + 2px accent underline + glow text-shadow. Reads like the `habits / stats / profile` tab strip in init.
+  - **Toolbar icons.** Sort + search buttons drop borders entirely. Bare icons with accent-color glow on hover. The sort dropdown menu becomes a flat panel with accent border + cyan glow.
+  - **FAB.** Borders removed entirely. The `+` and target glyphs render as bare 22px icons in accent color; hover gets a brighter cyan text-shadow glow only. No square, no border, no fill — just the glyph. Drops the previous "thin square" treatment.
+  - **Section labels.** `border-bottom` hairline from yesterday's flatten dropped. The section label text (`> DOING [6]`) is the heading; the rule was overkill and made labels look like underlined chips. Replaced with `padding: 16px 0 6px` so vertical whitespace creates the section break.
+  - **EditTaskModal manage cluster.** Border removed; buttons become text rows with hover color shift + glow. Delete still red-text, hover gets red glow.
+  - **Modal close X.** Border removed. Bare icon with accent-glow hover.
+  - **Form submit.** Border removed; just `[ Save ]` accent text with glow. Hover deepens the glow rather than adding a fill.
+  - **Architecture.** Rewrote `src/v2/terminal/flatten.css` (now ~370 lines). All overrides under `[data-theme^="terminal"]`. `!important` used deliberately on selectors that need to defeat component-level inline styles (TaskListToolbar's label-color, FloatingCapture's accent fills) — JSX stays untouched per the stress-test convention; the CSS battle is the right tradeoff.
+  - **Bundle.** CSS 218.8KB gzip 32.4KB (+~2KB from the rewrite). JS unchanged.
+  - Modified: `src/v2/terminal/flatten.css`, `wiki/Version-History.md`
+
+- style(ui): terminal theme — strip modern app chrome (flatten) [M]
+  - **Why.** PR A–I shipped terminal text + ASCII flourishes on top of a fundamentally modern card-based UI: rounded card surfaces with borders, filled accent buttons, glowing FAB, drop-shadowed modals, pill-shaped action chrome. Reads as "modern app in monospace," not as a CLI tool. User feedback after first in-browser look: didn't go far enough. PR J flattens the chrome.
+  - **TaskCard.** Surface bg dropped, border + border-radius dropped, box-shadow dropped. Cards become flat rows on `var(--v2-bg)`, separated by a single hairline `border-top` (skipped on the first card after a section label or at top of list). Hover gets a faint 2% bg tint instead of an accent border. Expanded card uses a slightly elevated 2.5% bg tint so the open row reads as the focused one without pretending to be a card. Status colors no longer ride a 2px left border — overdue + high-pri override the existing `[ ]` title prefix to `[!] ` (red) / `[*] ` (amber) so status reads as a leading character on the title line, not as a chrome decoration.
+  - **Card actions.** Snooze/Edit/Skip lose their pill chrome — flat 1px hairline boxes, square corners, no hover bg fill. The Done primary button drops the accent fill + brand glow box-shadow + brightness-filter hover; becomes bordered `[ Done ]` text in accent color with a soft cyan text-shadow glow and a 0.08 opacity wash on hover. Skip-advance keeps amber but flattens the same way.
+  - **Energy chip.** Pill bg removed; becomes inline icon + bolts only.
+  - **ModalShell.** Sheet bg shifts to `var(--v2-bg)` (matches page) with a 1px hairline border instead of the surface elevation. Border-radius zeroed at all breakpoints, box-shadow zeroed (desktop drawer no longer floats with a shadow). Overlay scrim deepened from 0.45 to 0.70 so the modal reads as a takeover, not a card. Close X button squares off too.
+  - **FAB.** 48px circle → 36px square. Accent fill → transparent with thin accent border. Box-shadow + hover lift removed. Hover gets a 0.10 accent wash, active gets 0.18. Same flattening for both `+` (add) and target (what-now) variants. The FC card panel that expands from the FAB switches to flat-rect with accent border + cyan glow text-shadow.
+  - **Form submit primary.** "Save changes" / "Add task" fills replaced with bordered `[ verb ]` text — uses `::before` `[ ` and `::after` ` ]` brackets with the same accent color as the button text. No fill, no shadow, no transform on click.
+  - **Form inputs + textarea + title.** Border-radius 10px → 0. Border-color stays hairline; focus state still flips to accent.
+  - **EditTaskModal manage cluster.** Pill-shaped `Backlog` / `Projects` / `Make recurring` / `Delete` buttons → flat squared boxes. Delete border colors with overdue red. Confirm-yes button drops its red fill, becomes red-bordered transparent text.
+  - **Settings segmented control.** Rounded-pill cluster → joined-border tab strip. Adjacent buttons share a border (right-border collapsed except on the last child); active button gets accent border + accent text + glow text-shadow. No background fill on active.
+  - **Section labels.** Add a thin hairline `border-bottom` so the label reads as a listing header. Padding-bottom 4px so the rule sits close to the text but not flush.
+  - **ConfirmDialog + ChainReconcileModal.** Same flattening — bg matches page, border becomes hairline, radius zeroed, shadow removed, deeper overlay.
+  - **Toast.** Pill bg → bordered flat rect with accent border + cyan glow text-shadow.
+  - **Architecture.** New `src/v2/terminal/flatten.css` (~330 lines). Imported via `terminal/index.css` between `typography.css` and the existing structural override files. All selectors gated on `[data-theme^="terminal"]`. Light + dark are completely untouched. Deleting the file restores the modern chrome to terminal mode entirely.
+  - **Bundle.** CSS 217KB gzip 32.2KB (+~9KB from the new file's coverage). JS unchanged.
+  - Modified: `src/v2/terminal/index.css`, `wiki/Version-History.md`
+  - Added: `src/v2/terminal/flatten.css`
+
+- style(ui): terminal theme — typography scale-down [S]
+  - **Why.** First in-browser look at the merged terminal aesthetic showed text feeling chunky — task titles dominating the column, modal headers eating half the screen. Monospace is denser per-character than proportional fonts at the same point size, but the v2 sizes were originally tuned for Syne + DM Sans. Swapping to JetBrains Mono at the same numeric sizes overshoots.
+  - **Approach.** New `src/v2/terminal/typography.css` with size overrides under `[data-theme^="terminal"]`. Light + dark stay at the calm Wheneri-tuned sizes. Dedicated file (not inline per component) so "what does terminal change about text?" is one grep, and graduating the smaller scale to all themes (if that's where we land) is one block to delete or de-gate.
+  - **Major reductions:** modal title 32px Syne → 22px mono; empty title 22px Syne → 16px mono; card title 16px → 14px; card meta + notes preview + density spans 12px → 11px; form input/textarea 14px → 12px; form title 18px → 15px; settings row label 14px → 12px; settings row hint → 11px; ConfirmDialog title 16px monospace; Adviser chat → 12px.
+  - **Held steady.** Section labels (already 11px), week-strip range/label (already 11/10px), edit-manage label, header wordmark range — these were already tuned for monospace and stayed.
+  - **Bundle.** CSS 208KB gzip 31.2KB (+~3KB from 100 lines of override rules). JS unchanged.
+  - Modified: `src/v2/terminal/index.css`, `wiki/Version-History.md`
+  - Added: `src/v2/terminal/typography.css`
+
+- chore(ui): terminal theme PR I — stress-test convention + smoke test + docs [S]
+  - **Why.** PR A–H built four palettes + extensive terminal-only treatments (CSS overrides, `terminalTitle`/`terminalCommand` props on 16 modals + 7 empty states, three TaskCard density signals hidden from light/dark, bracket toggles, manage-section reflow). The user's working hypothesis: "terminal might become the default forever — let's stress-test that, but be careful about creating more divergence in the meantime." PR I writes that down so subsequent work doesn't accidentally widen the gap.
+  - **CLAUDE.md → "Terminal Theme Stress Test" section.** Documents the working hypothesis + the convention while we stress-test:
+    1. Don't widen JSX divergence for new features — existing plumbing is enough; new features go terminal-first OR theme-agnostic, not theme-branched
+    2. CSS overrides under `[data-theme^="terminal"]` are still cheap; use them for visual flourishes
+    3. New `<ModalShell>` call sites must include `terminalTitle` (smoke test enforces)
+    4. Density signals on TaskCard are terminal-only by user preference (PR G); graduate criteria documented — drop the gate if usage validates
+    5. Decision criterion for "terminal forever": ~30 days of daily use in `terminal-*` → terminal becomes default; Light/Dark deprecation timeline starts
+    6. Structural plan for both pivots: "terminal forever" (lock in, deprecate light/dark, drop CSS gates) and "terminal didn't stick" (rm -rf src/v2/terminal/, drop variants from picker, delete useTerminalMode + theme-aware props)
+  - **Smoke test: `scripts/check-terminal-titles.js`.** Scans every v2 component for `<ModalShell` JSX and asserts each call site carries a `terminalTitle=` prop. Uses a brace-counting parser (not naive regex) so JSX with embedded arrow functions like `onClose={() => setOpen(false)}` doesn't trip on the inner `>`. Wired into:
+    - `npm run check:terminal-titles` script in package.json
+    - `.githooks/pre-push` between lint and smoke test, with a clear failure message pointing to the CLAUDE.md section
+    - Run on PR I baseline: clean — all 15 `<ModalShell>` call sites have `terminalTitle`
+  - **wiki/V2-State.md.** Flipped "Terminal-aesthetic theme toggle" parking-lot bullet from `[ ]` to `[x]` with a full PR A–I summary + the stress-test note pointing to CLAUDE.md.
+  - **wiki/Architecture.md.** Added "Theme palette family" subsection under Component Architecture documenting the four `data-theme` values, the directory layout (`src/v2/terminal/`), the migration shim, the theme-aware JSX hooks/props (`useTerminalMode`, `terminalTitle`, `terminalCommand`, `data-terminal-cmd`), and the smoke-test convention.
+  - **wiki/Features.md.** New "Themes" section near the top with a 4-row table covering Light / Dark / Terminal Dark / Terminal Light, plus a paragraph on `$ verb` modal headers and the opt-in home-screen surfaces (week strip + goal bar).
+  - **No code shipped beyond the smoke test.** This is the lockdown PR — code is the docs + the guardrail. Visual QA pass is a manual session in browser, not a code change.
+  - Modified: `CLAUDE.md`, `wiki/V2-State.md`, `wiki/Architecture.md`, `wiki/Features.md`, `wiki/Version-History.md`, `package.json` (added `check:terminal-titles` script), `.githooks/pre-push` (added the check between lint and smoke test)
+  - Added: `scripts/check-terminal-titles.js`
+
+- feat(ui): terminal theme PR H — home-screen 7-day strip + goal progress bar (opt-in) [M]
+  - **Why.** init.habits puts a daily-rhythm strip at the top of its main view and a goal progress bar at the bottom — both surface "where am I in my day?" without the user having to open Analytics or do math. PR H adds those two surfaces to v2's home screen, opt-in (default off) and theme-aware so they fit any palette.
+  - **`WeekStrip` component (new).** 7-day calendar row rendered above the first task section. Each day cell shows day-of-week label + date number + an activity-intensity indicator. Today is highlighted; future days dim to 0.55 opacity. Activity intensity buckets:
+    - 0 (no completions) — empty
+    - 1 (some completions but below daily goal) — pale dot/pale block
+    - 2 (met goal, up to 2× goal) — accent dot at 0.55 opacity / `▃` block
+    - 3 (≥2× goal — over-achievement) — full accent dot / `█` block
+    - `< prev` / `next >` arrows on the row header navigate weeks. State managed locally; defaults to current week. Range label reads as "May 4–10" (or "Apr 27–May 3" if straddling a month boundary).
+    - Tap a day = no-op for v1. Hook reserved for future "filter to that day" / "jump to that day" interactions.
+  - **`GoalProgressBar` component (new).** Renders below the last task section. Shows `tasksToday / daily_task_goal` as a horizontal progress bar with caption row underneath. Bar fills 100% at goal, then a thin amber "stretch" segment past 100% indicates over-achievement. Caption: "Goal: N tasks" + count `3/5 · 60%`.
+  - **Theme-aware visuals (CSS-only, same JSX both modes):**
+    - Light/dark — rounded card-style day cells with hairline border, soft accent-colored intensity bar; pill-shape progress track with rounded fill
+    - Terminal — bare monospace strip (no card chrome), today's date number gets a `*` prefix, intensity rendered as block characters (`▁ ▃ █`); progress bar uses `[N/N]` brackets in the count + `// goal:` comment-prefixed caption + glow shadow on the fill
+  - **Settings.** New "Home screen" subhead in General tab with three rows: 7-day strip toggle, goal progress toggle, daily task goal numeric input. The subhead renders as small uppercase "HOME SCREEN" caption in light/dark and `// home screen` lowercase comment in terminal — same `.v2-settings-subhead` class with terminal-mode CSS override.
+  - **Default state.** Both `show_week_strip` and `show_goal_progress` ship as `false`. Existing users see no change until they opt in. New users start without them so the calm minimal home screen is the first impression.
+  - **Wiring.** AppV2's mobile list (the `<div className="v2-list">`) renders `<WeekStrip>` above the first `renderSection` call when `show_week_strip` is true, and `<GoalProgressBar>` after the last `renderSection` call when `show_goal_progress` is true. Both inside the scroll container so they move with the list. Desktop Kanban view doesn't render either — Kanban is already dense; revisit in PR I if usage warrants.
+  - **Bundle.** CSS 204.2KB gzip 30.9KB (+~5.5KB from the two new component CSS files + subhead override). JS 807KB gzip 223.6KB (+~5KB from the two components + memoized completion bucketing).
+  - Modified: `src/store.js` (added `show_week_strip` + `show_goal_progress` defaults), `src/v2/AppV2.jsx`, `src/v2/components/SettingsModal.jsx`, `src/v2/components/SettingsModal.css`, `wiki/Version-History.md`
+  - Added: `src/v2/components/WeekStrip.jsx`, `src/v2/components/WeekStrip.css`, `src/v2/components/GoalProgressBar.jsx`, `src/v2/components/GoalProgressBar.css`
+
+- feat(ui): terminal theme PR G — TaskCard density (terminal-only) [S]
+  - **Why.** init.habits packs more information per row than v2's calm card does — checklist completion at a glance, notes preview without expanding, streak indicator for recurring tasks. PR G ports those three signals into TaskCard, gated on terminal mode so light/dark stay calm.
+  - **Inline `[X/Y]` checklist counter.** When a task has any checklist items, the title row gets a small `[3/5]` counter span after the title. CSS-gated to terminal mode — light/dark hide it via `display: none`.
+  - **One-line notes preview.** When a task has notes, the collapsed card renders a clamped first-line preview as a sub-row under the title (with a `// ` comment prefix so it reads as inline notes attached to the task). Trims to 140 chars + first newline cut so multi-line notes render as a single sentence. CSS-gated to terminal mode + collapsed state — expanded view still shows full notes via the existing `.v2-card-notes` block.
+  - **Routine streak indicator.** Tasks with `task.routine_id` show a small `🔥N` indicator after the title (or after the checklist counter if both present). New `computeRoutineStreak(routine)` in `src/store.js` walks `completed_history` from newest to oldest, counting consecutive entries spaced ≤1.5× the cadence interval. Cadence intervals: daily=1d, weekly=7d, monthly=30d, quarterly=91d, annually=365d, custom=N×days. Returns 0 for never-completed routines.
+  - **`routineStreaks` prop.** AppV2 builds a memoized `Record<routineId, number>` map from the live `routines` array via `useMemo`, threads it down through `renderSection` (mobile list), `KanbanBoard` (desktop), `ProjectsView`, and the search-results path. Recomputed only when `routines` changes — completing a routine instance bumps the array, which rebuilds the map.
+  - **CSS architecture.** All three new spans (`.v2-card-checklist-inline`, `.v2-card-routine-streak`, `.v2-card-notes-preview`) ship with `display: none` in the base CSS. Terminal-mode CSS in `src/v2/terminal/cards.css` flips them to `display: inline` (or `display: -webkit-box` for the clamped notes line). Adding to light/dark later is a one-line change (drop the data-theme prefix scope).
+  - **Bundle.** CSS 198.6KB gzip 30.1KB (+~1KB from the density rules). JS 802KB gzip 222KB (+~1KB from the streak computation + map build).
+  - Modified: `src/store.js`, `src/v2/components/TaskCard.jsx`, `src/v2/components/KanbanBoard.jsx`, `src/v2/components/ProjectsView.jsx`, `src/v2/AppV2.jsx`, `src/v2/terminal/cards.css`, `wiki/Version-History.md`
+
+- feat(ui): terminal theme PR F — control language (bracket toggles, $ verb modal headers, // manage section) [M]
+  - **Why.** PR A–E got terminal mode looking right (palette, monospace, ASCII flourishes, sub-palettes). PR F gets it speaking right — modal headers read as commands, settings toggles read as switch states, destructive actions in EditTaskModal read as a CLI subcommand cluster.
+  - **`useTerminalMode` hook.** New `src/v2/hooks/useTerminalMode.js` — subscribes to the documentElement's `data-theme` attribute via MutationObserver, returns `true` when the theme starts with `terminal-`. Used wherever JSX needs to swap copy or rendering (not pure CSS overrides).
+  - **`$ verb --flag` modal headers.** ModalShell accepts a new optional `terminalTitle` prop; when set + terminal-mode is active, that's rendered instead of the regular `title`. Wired across every v2 modal:
+    - AddTaskModal: `$ task --new`
+    - EditTaskModal: `$ task --edit`
+    - SnoozeModal: `$ snooze`
+    - ReframeModal: `$ reframe`
+    - WhatNowModal: `$ what-now`
+    - SettingsModal: `$ settings`
+    - PackagesModal: `$ packages`
+    - AnalyticsModal: `$ stats`
+    - ProjectsView: `$ projects`
+    - DoneList: `$ done --list`
+    - ActivityLog: `$ log`
+    - RoutinesModal: `$ routines` / `$ routine --new` / `$ routine --edit` (state-dependent)
+    - AdviserModal: `$ quokka`
+    - MarkdownImportModal: `$ import --markdown`
+    - AppV2 More menu: `$ menu`
+    - AppV2 Help modal: `$ help --keys`
+    - ConfirmDialog: prop added, no callers wiring it for now (chain-confirm contextual titles like "Stop the follow-up chain?" carry better signal than a generic `$ confirm`)
+  - **`// manage` section reflow in EditTaskModal.** Destructive + admin actions (Backlog / Projects / Make recurring / Delete) moved into a labeled cluster under a new "Manage" sub-header. Light/dark renders the label as a small uppercase "MANAGE" caption with letter-spacing 0.08em; terminal renders as `// manage` (lowercase, monospace, comment prefix). The hairline + label do the visual grouping; in terminal mode `data-terminal-cmd` attributes on inner spans swap each button's label to its CLI form (`$ archive`, `$ move-to-projects`, `$ make-recurring`, `$ delete --confirm`) via CSS `attr()`. Light/dark show the regular "Backlog" / "Projects" / "Make recurring" / "Delete" labels.
+  - **Bracket-toggle CSS-only override.** `[off] [on]` bracket pairs replace iOS-pill toggles in terminal mode. The existing `<input>+<track>+<thumb>` markup stays unchanged; CSS in `terminal/controls.css` hides the thumb, blanks the track background, and renders both labels via `::before` and `::after` on the track. The active state matches the input's `:checked` state via the sibling combinator. Active label gets the accent color + glow; inactive reads as faded text. Light/dark themes are completely untouched.
+  - **EmptyState `terminalCommand` prop.** `EmptyState` accepts a new optional prop that, when provided + terminal mode is active, short-circuits the icon + title + body + CTA tree to render as a single `// comment` line — same vibe as a CLI "no results" output. Wired into 7 callers covering the main empty-state surfaces:
+    - Home screen (no tasks): `// no active tasks. that's either bold or concerning. press + to add.`
+    - Search empty: `// type a query — searches active, done, backlog, projects`
+    - Search no matches: `// no matches for "..."`
+    - DoneList: `// no completions yet — they show up here as you finish tasks`
+    - ActivityLog: `// log empty — edits, completions, and deletes will appear here`
+    - ProjectsView: `// no projects — move long-haul tasks here to stop the nag`
+    - PackagesModal: `// no packages tracked — paste a tracking number above`
+    - RoutinesModal: `// no routines yet. recurring tasks live here — dentist, oil change, water plants.`
+    Other empty-state callers (Settings sub-tabs, AdviserModal, AnalyticsModal) keep the regular icon-and-body layout — those reads are dense enough that the comment form would lose information.
+  - **Architecture.** New `src/v2/terminal/controls.css` joins the directory; imported via `terminal/index.css`. Holds the bracket-toggle override + empty-state-terminal renderer. Selectors all use `[data-theme^="terminal"]` so both `terminal-dark` and `terminal-light` pick up the same treatment.
+  - **Bundle.** CSS 197.8KB gzip 30.0KB (+~2KB from controls.css + manage section + new pseudo-element rules). JS 801KB gzip 222KB (+~3KB from useTerminalMode hook + threaded props across modals).
+  - **What's not in this PR.** Tap-to-cycle interactions on TaskCard (planned for PR G with the density features), home-screen week strip + goal bar (PR H), polish + visual QA (PR I).
+  - Modified: `src/v2/components/ModalShell.jsx`, `src/v2/components/ConfirmDialog.jsx`, `src/v2/components/EmptyState.jsx`, `src/v2/components/EditTaskModal.jsx`, `src/v2/components/EditTaskModal.css`, `src/v2/components/AddTaskModal.jsx`, `src/v2/components/SnoozeModal.jsx`, `src/v2/components/ReframeModal.jsx`, `src/v2/components/WhatNowModal.jsx`, `src/v2/components/SettingsModal.jsx`, `src/v2/components/PackagesModal.jsx`, `src/v2/components/AnalyticsModal.jsx`, `src/v2/components/ProjectsView.jsx`, `src/v2/components/DoneList.jsx`, `src/v2/components/ActivityLog.jsx`, `src/v2/components/RoutinesModal.jsx`, `src/v2/components/AdviserModal.jsx`, `src/v2/components/MarkdownImportModal.jsx`, `src/v2/AppV2.jsx`, `src/v2/terminal/index.css`, `wiki/Version-History.md`
+  - Added: `src/v2/hooks/useTerminalMode.js`, `src/v2/terminal/controls.css`
+
+- refactor(ui): terminal theme PR E — palette family + directory split [M]
+  - **Why.** Terminal theme shipped as a single `data-theme="terminal"` value with one navy/cyan palette baked into `tokens.css` and `terminal.css`. To go deeper into the aesthetic and let the theme branch into sub-palettes (GitHub Dark, GitHub Light), the structure had to grow up. This PR is the foundation for the rest of the v2-polish-terminal-v2 set.
+  - **Two sub-palettes.** Single `'terminal'` value retired in favor of:
+    - `'terminal-dark'` — GitHub Dark colors (#0D1117 canvas, #58A6FF blue accent, #F85149/#D29922/#7EE787 alarm colors). Reads as "code editor in dark mode."
+    - `'terminal-light'` — GitHub Light colors (#FFFFFF canvas, #F6F8FA panel, #0969DA blue accent, #1F2328 text). Reads as "code editor in light mode." Same monospace + ASCII flourishes, white canvas. Different brain, different lighting.
+  - **Migration.** `loadSettings()` upgrades stored `theme: 'terminal'` → `'terminal-dark'` on first read and saves back. `index.html` pre-paint script does the same migration in localStorage so the right tokens are scoped before React mounts. AppV2's mount-time theme effect understands all four values. Idempotent — once migrated, the old value never reappears.
+  - **Architecture.** Split the monolithic `src/v2/terminal.css` (273 lines) into `src/v2/terminal/` directory:
+    - `palette-dark.css` — GitHub Dark tokens (45 lines)
+    - `palette-light.css` — GitHub Light tokens (45 lines)
+    - `wordmark.css` — `$ boomerang_` cursor + sync-state animations (95 lines)
+    - `sections.css` — chevron section bullets, bracketed counts, popover bracket dot (50 lines)
+    - `cards.css` — `[ ] ` task-title prefix, `[ Done ]` button brackets, modal buttons (75 lines)
+    - `index.css` — `@import` aggregator (5 lines)
+  - **Selector convention.** Structural overrides switched from `[data-theme="terminal"]` to `[data-theme^="terminal"]` so both sub-variants pick up the ASCII flourishes uniformly. Adding a new sub-palette later is one drop-in `palette-*.css` file plus an @import.
+  - **Picker UI.** SettingsModal Theme picker grew from 3 options to 4 (Light / Dark / Term Dark / Term Light). New `.v2-settings-segment-4` modifier tightens padding so all four labels fit a one-row segmented control down to ~320px viewport.
+  - **Theme-color meta.** Pre-paint and AppV2 effect both extend the theme-color map to all four values. terminal-light → `#FFFFFF` (white status bar to match white canvas). terminal-dark → `#0D1117` (true GitHub Dark canvas, slightly lighter than the previous `#0A0E1A`).
+  - **Glow token.** terminal-dark keeps `--v2-glow: 0 0 8px rgba(88, 166, 255, 0.45)` (signature GitHub Dark blue). terminal-light sets `--v2-glow: none` — glow on white reads as a blur artifact, not an effect, so light-canvas variants intentionally drop it.
+  - **Bundle.** CSS bundle is 195.5KB (gzipped 29.7KB), up ~2KB from the second palette + 4-option picker styles. JS unchanged.
+  - **Visual QA.** Cycling through Light → Dark → Term Dark → Term Light reloads cleanly, settings persist, no FOUC, status-bar color matches each canvas.
+  - Modified: `src/store.js`, `index.html`, `src/v2/AppV2.jsx`, `src/v2/AppV2.css`, `src/v2/tokens.css`, `src/v2/components/SettingsModal.jsx`, `src/v2/components/SettingsModal.css`, `wiki/Version-History.md`
+  - Added: `src/v2/terminal/palette-dark.css`, `src/v2/terminal/palette-light.css`, `src/v2/terminal/wordmark.css`, `src/v2/terminal/sections.css`, `src/v2/terminal/cards.css`, `src/v2/terminal/index.css`
+  - Removed: `src/v2/terminal.css` (split into the directory above)
+
+- feat(ui): terminal theme PR D — sync animations [S]
+  - **Why.** Light/dark themes use a letter-by-letter wave bounce + green flash for the saving / just-synced sync states. Brand-y, slightly playful — wrong vibe for terminal. PR D replaces those with status conventions terminals actually use.
+  - **Sync states in terminal mode.**
+    - `saving` → cycling spinner glyph at the cursor position (`| / - \` — the universal CLI loading indicator). 0.6s `steps(4)` rotation, cyan accent color.
+    - `just-synced` → static `✓` (green via `--v2-energy-errand`) for the 700ms hold, then back to idle cursor.
+    - `idle` → blinking `_` cursor (PR B).
+    - `degraded` → blinking `_` in amber (PR B).
+    - `offline` → blinking `_` in red (PR B).
+  - **Letter behavior.** The bounce wave and green flash on individual letters are muted in terminal mode for both `saving` and `just-synced`. Letters stay solid; the spinner / checkmark at the cursor position is the sole channel for state. Reads as a CLI status line, not a brand animation.
+  - **Implementation.** Uses CSS `content` animation — `@keyframes` cycle through `|` / `/` / `-` / `\\`. Modern-browser support landed 2022-2023 (Chrome 105+, Safari 16.4+, Firefox 110+). Older browsers fall back to the static `|` from the `::after` content declaration.
+  - **Reduced-motion.** Spinner glyph stays static at `*` instead of cycling.
+  - **Bundle.** 779KB precache (CSS-only, ~1KB source).
+  - **Terminal theme is now feature-complete for the PR set in V2-State.md.** Future polish (e.g. `[OK]/[ERR]/[BUSY]` badges next to the wordmark, command-prompt style for the brand popover, alternate cadences) can land as smaller follow-ups based on usage.
+  - Modified: `src/v2/terminal.css`, `wiki/Version-History.md`
+
+- feat(ui): terminal theme PR C — TaskCard ASCII flourishes [S]
+  - **Why.** Cards picked up the theme's palette + radii from PR A, but they still read as "v2 cards in dark blue." PR C makes them feel like rows in CLI task-list output.
+  - **Title prefix.** `[ ] ` checkbox affordance prepended to every task title via `.v2-card-title::before`. Universal terminal TODO marker — Active tasks still aren't done so they always show the empty checkbox; once they complete they leave the active list anyway, so a `[✓]` state isn't needed in this view.
+  - **Primary action button.** "Done" wraps in `[ Done ]` brackets via `::before` / `::after`, plus a subtle cyan `--v2-glow` box-shadow so the primary affordance pulses with the accent — the one place the theme allows itself a little ornament beyond pure characters.
+  - **Skip-advance button.** Amber outline + faint amber background fill so it reads as a peer command in the action row (instead of feeling out of place against the cyan primary).
+  - **Meta separator.** `·` → `|` via `font-size: 0` + `::before`. Pipe reads as terminal output column separator.
+  - **Modal buttons.** Same `[ ... ]` bracket treatment applies to `ConfirmDialog`'s danger button and `ChainReconcileModal`'s primary button so destructive confirms and Quokka apply-suggestions reads as one visual language with the in-card primary. Reconcile primary also gets the cyan glow.
+  - **Bundle.** 779KB precache (terminal.css gained ~1KB CSS source, no measurable bundle change after compression).
+  - **What's still pending.** Sync-state animations: ASCII spinner per letter on saving, `[OK]/[ERR]/[BUSY]` bracketed status flashes (PR D — last theme PR).
+  - Modified: `src/v2/terminal.css`, `wiki/Version-History.md`
+
+- feat(ui): terminal theme PR B — wordmark prompt + section bullets [S]
+  - **Why.** PR A swapped the palette + font; PR B layers the actual ASCII flourishes that make the theme feel like a CLI instead of just "v2 in dark blue."
+  - **Wordmark.** `BOOMERANG` becomes `$ boomerang_` in terminal mode. Lowercase via `text-transform`, leading `$ ` prompt prefix as `::before`, blinking trailing `_` cursor as `::after` (1.1s `steps(2)` blink — hard on/off cut, not smooth fade). Cursor color picks up the cyan accent in idle state, switches to amber/red when sync goes degraded/offline. Existing letter-span saving wave still fires unchanged because the pseudo-elements aren't part of the spans.
+  - **Section labels.** `✦ DOING                3` becomes `> DOING               [3]`. Sparkle character hidden via `font-size: 0`; chevron prompt rendered as `::before` on the bullet span; brackets wrap the count via `::before` + `::after` on the count span. Reads as a CLI listing row.
+  - **Brand popover sync row.** The `●` indicator gets bracketed: `[●] Synced ✓` for status-line vibes.
+  - **Empty-state icon backdrop** rounds to the smaller terminal `--v2-radius-card` (4px) so the soft circle becomes a boxy square — matches the theme's overall geometry.
+  - **Architecture choice.** All terminal overrides live in a single new `src/v2/terminal.css` (imported from `AppV2.css`) instead of being scattered across each component's stylesheet. Two reasons: (1) easier to audit "what does terminal mode change?", (2) component CSS stays neutral so light + dark remain canonical.
+  - **Reduced-motion.** Cursor blink respects `prefers-reduced-motion` — solid cursor instead of animation.
+  - **Bundle.** 779KB precache (unchanged — terminal.css adds ~3KB of CSS source that compresses into the existing chunk).
+  - **What's still pending.** Bracket buttons, `[ ]/[✓]` checkboxes on TaskCard (PR C). Sync wordmark spinner + `[OK]/[ERR]/[BUSY]` flashes (PR D).
+  - New: `src/v2/terminal.css`
+  - Modified: `src/v2/AppV2.css`, `wiki/Version-History.md`
+
+- feat(ui): terminal theme PR A — palette, monospace stack, 3-way picker [M]
+  - **Why.** Light + dark covered the calm-product end of the aesthetic spectrum, but the user wanted a third mode that reads as "this app is a tool, not a product" — inspired by [init.habits](https://inithabits.com) and classic dev-tool dark themes. Deep navy bg, monospace everywhere, cyan accents with a soft glow. Layout/component contracts are unchanged; this PR is purely tokens + the picker.
+  - **Token block.** New `:root[data-ui="v2"][data-theme="terminal"]` variant in `tokens.css`. Bg `#0A0E1A`, surface `#0F1424`, text `#D8DEF0`, accent cyan `#4FC3F7`. Energy types desaturated to fit the navy palette without competing with the accent. Radii dropped from `999px / 14px / 20px` to `6px / 4px / 6px` so cards/pills read "terminal box" instead of "iOS pill." New `--v2-glow` token (subtle cyan blur) reserved for opt-in use by sync/wordmark/buttons in the next theme PRs.
+  - **Font stack.** `JetBrains Mono` from Google Fonts as the primary, `'SF Mono' / 'Cascadia Code' / 'Fira Code' / ui-monospace` fallbacks. Both `--v2-font-display` and `--v2-font-body` collapse to the same monospace stack — no mixed font weights, the typographic flat-out reads as terminal.
+  - **Picker.** Settings → General "Dark mode" toggle becomes a 3-way segmented control (Light / Dark / Terminal). Stacked layout because three pills don't fit alongside the row label on phone width. Wires through to `update('theme', value)` + `data-theme` attr + `meta[name="theme-color"]`. Defaults to `light` when unset (existing users keep their light/dark choice).
+  - **Pre-paint application.** `index.html` inline script extended to recognize `'terminal'` alongside `'light'`/`'dark'` so the navy bg paints before React mounts (no white-flash on terminal theme load).
+  - **Bundle.** 779KB precache (+1KB from token block + segmented control CSS).
+  - **What this PR doesn't do.** ASCII flourishes (bracket buttons, `[ ] / [✓]` checkboxes, `>` section bullets), cursor-blink/spinner sync animations, and command-prompt header styling all land in PR B / C / D as the theme builds out.
+  - Modified: `src/v2/tokens.css`, `src/v2/AppV2.jsx`, `src/v2/components/SettingsModal.jsx`, `src/v2/components/SettingsModal.css`, `index.html`, `wiki/Version-History.md`
 
 - feat(adviser): Sequences PR 5 — Quokka tools for chain editing [S]
   - **Why.** Quokka could read routines but couldn't edit a chain template — no atomic ops on `follow_ups`. Users had to open RoutinesModal manually to add/remove/reorder steps. Now natural-language commands like *"add a 'rinse the brushes' step to the mop routine right after auto-clean"* can do the work.

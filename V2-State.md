@@ -1,6 +1,6 @@
 # V2 — Current State and Future Work
 
-The v2 redesign was built between 2026-05-03 and 2026-05-09. This doc captures
+The v2 redesign was built between 2026-05-03 and 2026-05-11. This doc captures
 where v2 stands today, what's shipped, what's still pending, and how to pick
 up the work in a future session.
 
@@ -8,10 +8,12 @@ up the work in a future session.
 
 ## TL;DR
 
+- **v0.11.0 milestone shipped to `main` 2026-05-11.** v2 is the default; terminal-dark / terminal-light palettes joined Light / Dark in the picker; WeekStrip + EditTaskModal + update modal all flattened to the terminal idiom; every "add" pill collapsed to `+ verb noun` text; markdown import moved to Settings → Data; GoalProgressBar removed (folded into WeekStrip).
 - **v2 is the default UI** since `b1f2e76` (PR6 cutover, 2026-05-03). `?ui=v1` reverts.
-- **Every v1 surface has a v2 implementation.** All 8 Settings tabs, all task-flow modals, KanbanBoard on desktop, swipe gestures on mobile, weather badges, Trello status push, routine cadence advancing on complete, multi-list checklists. As of 2026-05-09, all six v2-polish ship-blockers + all seven medium-priority items have landed (skip-this-cycle, sort+filter pills, search, Pushover credentials, Anthropic key, manual sync triggers, channel test buttons, notification history, EditTaskModal Comments/Research/Attachments/Extract-Text, weather geocode, Notion link/create on tasks, Trello/GCal/Gmail picker UIs, Notion DB sync config). Visual bugs from screenshots all fixed. Polish + lower-priority items still pending; final-mile cherry-picks + dev → main merge prep are next.
-- **Dev-merge workflow is locked in.** Direct push to `refs/heads/dev` still 403s on the local proxy (status as of 2026-05-09). The MCP-PR-and-rebase-merge loop documented in CLAUDE.md is the canonical way work lands on `dev` — fully automated end-to-end with no GitHub-UI clicks.
-- **Dark-mode QA was deferred** at the user's request until light-mode sizes/positions/colors are dialed.
+- **Every v1 surface has a v2 implementation.** All 8 Settings tabs, all task-flow modals, KanbanBoard on desktop, swipe gestures on mobile, weather badges, Trello status push, routine cadence advancing on complete, multi-list checklists. As of 2026-05-09, all six v2-polish ship-blockers + all seven medium-priority items have landed.
+- **Terminal theme is the active aesthetic.** GitHub Dark + GitHub Light sub-palettes. Per CLAUDE.md "Terminal Theme Stress Test", structural decision-criteria (30-day daily use → deprecate Light/Dark) still apply; ship-to-main is a strong signal but not the formal trigger.
+- **Dev-merge workflow is locked in.** Direct push to `refs/heads/dev` still 403s on the local proxy (status as of 2026-05-11). The MCP-PR-and-rebase-merge loop documented in CLAUDE.md is the canonical way work lands on `dev`.
+- **Dark-mode QA was deferred** at the user's request until light-mode sizes/positions/colors are dialed. Less critical now that terminal is the daily driver.
 
 ---
 
@@ -131,8 +133,18 @@ All five bugs the user logged from device screenshots have been addressed:
 
 ### Future-direction parking lot
 
-- [ ] **Terminal-aesthetic theme toggle.** Inspiration: [init.habits](https://inithabits.com) — monospace + ASCII-style checkboxes `[ ] / [✓]`, command-prompt header (`user@init.habits $ daily`), tabbed nav (habits / stats / profile), fire-emoji streak indicator, calendar-row date picker, soft glow on a deep-blue terminal palette. Could ship as a third tier beyond light/dark — likely a new `data-ui` mode (e.g. `data-ui="terminal"`) that swaps `tokens.css` for a terminal-specific palette + monospace font stack, leaving the layout/component contracts untouched. Not a v2 ship item; revisit after the dev → main merge.
-  - **Terminal-flavored loading/sync animations.** The current `BOOMERANG` wordmark wave (PR #58) — letter-by-letter bounce on saving, green flash on done, yellow/red for degraded/offline — translates beautifully to the terminal aesthetic. Ideas to carry forward into the terminal theme: ASCII spinner glyphs (`| / - \`) cycling per letter instead of bounce; cursor blink on the trailing `_` while saving; `[OK]` / `[ERR]` / `[BUSY]` bracketed status flashes that match terminal status conventions; `loading…` ellipsis dot-cycling; output-line scroll for status messages instead of a popover. Same state machine (`idle / saving / just-synced / degraded / offline`) drives a different visual vocabulary.
+- [x] **Terminal aesthetic — shipped 2026-05-10 (PR A–I).** Originally parked as "third tier beyond light/dark." Shipped as a four-palette family: `light`, `dark`, `terminal-dark` (GitHub Dark), `terminal-light` (GitHub Light), with terminal-specific structural overrides in `src/v2/terminal/` (palette files + wordmark + sections + cards + controls).
+  - **PR A** — palette swap, monospace stack, 3-way picker
+  - **PR B** — `$ boomerang_` wordmark with blinking cursor + chevron section bullets
+  - **PR C** — `[ ]` task-title prefix + `[ Done ]` bracket buttons + soft cyan glow
+  - **PR D** — sync-state animations (`| / - \\` spinner, `✓` confirmation, status-line cursor color shift)
+  - **PR E** — split into `terminal-dark` + `terminal-light` sub-palettes, refactored monolith into `src/v2/terminal/` directory
+  - **PR F** — `$ verb --flag` modal headers (16 modals), `// manage` section in EditTaskModal, `[off] [on]` bracket toggles, `// comment`-style empty states, `useTerminalMode` hook
+  - **PR G** — TaskCard density (terminal-only): inline `[X/Y]` checklist counter, `🔥N` routine streak, one-line notes preview
+  - **PR H** — opt-in `WeekStrip` (7-day calendar) + `GoalProgressBar` on the home screen, theme-aware visuals
+  - **PR I** — convention lockdown + smoke test (`scripts/check-terminal-titles.js`, wired to pre-push) + visual QA + this doc reorg
+
+  **Now stress-testing whether terminal becomes the default forever** (see CLAUDE.md → "Terminal Theme Stress Test"). Light + dark stay maintained as defensive baseline. Decision criterion: ~30 days of daily use in `terminal-*` → terminal becomes the default for new installs and Light/Dark deprecation timeline starts. The whole stack was built so either pivot is cheap (CSS gates remove cleanly; `terminalTitle`/`terminalCommand` props delete or graduate; `useTerminalMode` hook deletes; `terminal/` directory either merges into the regular component CSS or `rm -rf`'s).
 
 - [x] **Smart follow-up sequences — PR 1 shipped.** Completion-triggered task chains (`follow_ups` JSON column on tasks + routines, migration 023). Routine form has a step editor; spawned task instances inherit the chain; each completion walks the chain forward. Full spec in `wiki/Sequences.md`. Remaining slices: PR 2 delete prompt for mid-chain tasks, PR 3 skip-and-advance, PR 4 AI-mediated edit reconciliation, PR 5 Quokka tools (`add_follow_up` / `edit_follow_up` / `remove_follow_up` / `reorder_follow_ups`).
 
