@@ -4,7 +4,30 @@ Commit-level changelog for Boomerang, grouped by date. Sizes: `[XS]` trivial, `[
 
 ---
 
+## 2026-05-17
+
+- fix(ui): tighten PWA manifest for iOS install recognition [XS]
+  - **Why.** Diagnosing Pushover-on-iOS deep-link UX. Tapping a notification opens Safari (per Pushover settings), but Safari was not showing the "Open in Boomerang" affordance that hands a URL off to an installed PWA. iOS Safari's PWA install-matching logic is opaque, but `id` (stable identity anchor) and explicit `scope` are documented prerequisites for reliable association across manifest updates. Current manifest had neither.
+  - **Fix.** Add `id: '/'`, explicit `scope: '/'`, and `handle_links: 'preferred'` to the VitePWA manifest. `id` anchors PWA identity so iOS doesn't treat post-update manifests as a different app. Explicit `scope` removes ambiguity vs. the implicit start_url-derived default. `handle_links` is a Chrome-respected hint that doesn't hurt Safari.
+  - **iOS users must delete + re-add the Home Screen icon** for changes to take effect — iOS caches the manifest at install time. Manifest changes have zero effect on already-installed PWAs.
+  - **What this does NOT solve.** iOS does not deep-link from third-party apps directly to PWAs — that's a platform limitation. Best case after this change is "Pushover → Safari → tap 'Open in Boomerang' banner → PWA" (one extra tap). If the banner still doesn't appear after re-install, we've hit the iOS ceiling and the options narrow to (a) live with manual app-switch after Pushover, or (b) Capacitor wrap.
+  - Modified: `vite.config.js`, `wiki/Version-History.md`
+
+---
+
 ## 2026-05-16
+
+- fix(terminal): three small RoutinesModal bugs [XS]
+  - **Double plus on "new routine" button.** Terminal CSS renders `[ + ` as a `::before` prefix; the JSX also rendered a Lucide `<Plus>` SVG icon, so terminal users saw `[ + + new routine ]`. Hide the SVG when in terminal mode via `.v2-routine-new-btn > svg { display: none }`. Light/dark themes still get the proper icon.
+  - **Priority `[ normal ]` center-aligned.** Both modes: button text was inheriting browser-default `text-align: center`, so the bracketed text floated mid-row in habit mode (full-width section) and mid-column in auto mode (half-width grid cell). Added `text-align: left` to `.v2-form-pri-toggle` under the terminal selector.
+  - **Auto-roll `[ on ]` / `[ off ]` center-aligned.** Same cause; same fix on `.v2-form-toggle`.
+  - Modified: `src/v2/terminal/init.css`, `wiki/Version-History.md`
+
+- fix(terminal): auto-roll toggle no longer renders as a chromed button [XS]
+  - **Why.** Production sighting on v1.6.0 — the auto-roll On/Off toggle in the RoutinesModal form rendered with rounded-rectangle button chrome in terminal mode, breaking the no-button-chrome idiom that every other control follows. The `.v2-form-toggle` class had base styling but no terminal-mode override; the check-terminal-buttons script had it listed under EXEMPT with a misleading "sub-element" comment, which silenced the guard.
+  - **Fix.** Terminal-mode rules added to `src/v2/terminal/init.css`: transparent background, no border, bracket prefix/suffix (`[ on ]` / `[ off ]`) matching `.v2-form-pri-toggle`. Off renders muted, On renders accent + glow.
+  - Removed `v2-form-toggle` from `check-terminal-buttons.js` EXEMPT so the guard will catch future regressions on this class. Confirmed `OK — 64 classes checked`.
+  - Modified: `src/v2/terminal/init.css`, `scripts/check-terminal-buttons.js`, `wiki/Version-History.md`
 
 - release: v0.12.0 — activity prompts (auto-roll, habit mode, suggestions) to main [L]
   - Bump version 0.11.0 → 0.12.0. Ship the full Activity-Prompts feature set from `dev` to `main`. Three user-facing features land together: routine `auto_roll` (medication-style — missed days roll the existing task forward instead of stacking), `spawn_mode: 'habit'` (target-frequency tracking with `+ Log it` button and behind-pace push nudges), and a weekly pattern-detection scan that surfaces routine suggestions from completed-task history. Plus a snooze-leak fix that stops the dispatcher from nudging on items the user explicitly silenced.
